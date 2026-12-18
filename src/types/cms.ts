@@ -13,6 +13,52 @@ export interface SocialLinkItem {
   url: string;
 }
 
+export interface HeaderConfig {
+  showLogo: boolean;
+  showBrandName: boolean;
+  sticky: boolean;
+  transparentOnHero: boolean;
+  backgroundColor: string;
+  textColor: string;
+  borderBottom: boolean;
+  topMargin: 'none' | 'sm' | 'md' | 'lg';
+  paddingY: 'compact' | 'normal' | 'spacious';
+  alignment: 'between' | 'center' | 'left';
+  showContactButton: boolean;
+  showCtaButton: boolean;
+  ctaLabel: string;
+  ctaHref: string;
+}
+
+export interface FooterConfig {
+  theme: 'light' | 'warm' | 'dark' | 'custom';
+  backgroundColor: string;
+  textColor: string;
+  showBrandColumn: boolean;
+  showLogo: boolean;
+  showBrandName: boolean;
+  showDescription: boolean;
+  showSocialLinks: boolean;
+  columnsCount: 2 | 3 | 4;
+  paddingY: 'compact' | 'normal' | 'spacious';
+  showTagline: boolean;
+  showCopyright: boolean;
+  copyrightText: string;
+  showPrivacyLink: boolean;
+  privacyLinkLabel: string;
+  bottomNote: string;
+}
+
+export interface PrivacyPolicyConfig {
+  enabled: boolean;
+  title: string;
+  subtitle: string;
+  lastUpdated: string;
+  content: string;
+  seoTitle: string;
+  seoDescription: string;
+}
+
 export interface SiteSettings {
   id: number;
   brandName: string;
@@ -24,7 +70,20 @@ export interface SiteSettings {
   navLinksJson: NavLinkItem[];
   footerLinksJson: FooterLinkGroup[];
   socialLinksJson: SocialLinkItem[];
+  heroVisible: boolean;
+  offerBarVisible: boolean;
+  logoStripVisible: boolean;
+  appsVisible: boolean;
+  upcomingAppsVisible: boolean;
+  howWeWorkVisible: boolean;
+  servicesVisible: boolean;
   pricingVisible: boolean;
+  faqVisible: boolean;
+  blogVisible: boolean;
+  contactVisible: boolean;
+  headerConfigJson?: HeaderConfig | null;
+  footerConfigJson?: FooterConfig | null;
+  privacyPolicyJson?: PrivacyPolicyConfig | null;
 }
 
 export interface PhoneMockupItem {
@@ -85,6 +144,30 @@ export interface AppItem {
   playStoreUrl: string;
   downloadLinksJson?: AppDownloadLink[];
   featuredInHero: boolean;
+  visible?: boolean;
+  sortOrder: number;
+}
+
+export interface UpcomingAppItem {
+  id: number;
+  name: string;
+  slug: string;
+  tagline: string;
+  testingStage: string;
+  platform: string;
+  iconKey: string;
+  iconUrl: string | null;
+  accentColor: string;
+  targetRelease: string;
+  spotsNote: string;
+  ctaLabel: string;
+  ctaUrl: string;
+  googleGroupLabel: string;
+  googleGroupUrl: string;
+  playStoreLabel: string;
+  playStoreUrl: string;
+  popupNote: string;
+  visible: boolean;
   sortOrder: number;
 }
 
@@ -182,6 +265,7 @@ export interface PublicSiteData {
   heroSettings: HeroSettings;
   offerSettings: OfferSettings;
   apps: AppItem[];
+  upcomingApps: UpcomingAppItem[];
   howWeWork: SectionItem[];
   services: SectionItem[];
   faq: SectionItem[];

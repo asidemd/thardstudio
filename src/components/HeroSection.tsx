@@ -82,8 +82,9 @@ export function HeroSection({
     : 88;
 
   return (
-    <section className="bg-[#fff0ea] px-6 sm:px-10 pt-6 pb-14 sm:pt-10 sm:pb-20 relative overflow-hidden">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-8 items-center">
+    <section className="w-full bg-[#fff0ea] pt-8 pb-16 sm:pt-12 sm:pb-20 relative overflow-hidden">
+      <div className="max-w-[1400px] mx-auto px-6 sm:px-10 lg:px-14">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-8 items-center">
         {/* Left Column */}
         <div className="lg:col-span-6 space-y-6 relative z-10">
           <h1 className="font-display text-[clamp(2.25rem,4.4vw,3.65rem)] font-extrabold leading-[1.06] tracking-[-0.03em] text-neutral-950 text-balance">
@@ -394,6 +395,7 @@ export function HeroSection({
               </p>
             </div>
           </div>
+        </div>
         </div>
       </div>
     </section>

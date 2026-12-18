@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import { ResilientImage } from '../components/ResilientImage.tsx';
 import { RichContent } from '../components/RichContent.tsx';
 import { SiteShell } from '../components/SiteShell.tsx';
-import type { BlogPost, CustomPage, PublicSiteData, SiteSettings } from '../types/cms.ts';
+import type { AppItem, BlogPost, CustomPage, PublicSiteData, SiteSettings } from '../types/cms.ts';
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString('en-US', {
@@ -18,6 +18,7 @@ export function CustomPageView() {
   const { slug } = useParams<{ slug: string }>();
   const [siteSettings, setSiteSettings] = useState<SiteSettings | null>(null);
   const [customPages, setCustomPages] = useState<CustomPage[]>([]);
+  const [apps, setApps] = useState<AppItem[]>([]);
   const [pageData, setPageData] = useState<CustomPage | null>(null);
   const [posts, setPosts] = useState<BlogPost[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
@@ -43,6 +44,7 @@ export function CustomPageView() {
         if (!active) return;
         setSiteSettings(d.siteSettings);
         setCustomPages(d.customPages || []);
+        setApps(d.apps || []);
       })
       .catch(() => {});
     return () => {
@@ -108,14 +110,17 @@ export function CustomPageView() {
 
   if (!siteSettings) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-[#7c3aed] via-[#c026d3] to-[#f58a4f] py-8 px-4">
-        <div className="max-w-[1200px] mx-auto bg-white rounded-[32px] p-10 min-h-[540px] animate-pulse" />
+      <div className="min-h-screen bg-white w-full py-10 px-6 sm:px-10 lg:px-14">
+        <div className="max-w-[1400px] mx-auto min-h-[540px] animate-pulse space-y-6">
+          <div className="h-10 bg-neutral-100 rounded-xl w-48" />
+          <div className="h-44 bg-[#fff0ea] rounded-2xl" />
+        </div>
       </div>
     );
   }
 
   return (
-    <SiteShell siteSettings={siteSettings} customPages={customPages}>
+    <SiteShell siteSettings={siteSettings} customPages={customPages} apps={apps}>
       {loading && !pageData ? (
         <div className="px-6 sm:px-10 py-16 space-y-6 animate-pulse">
           <div className="h-10 bg-neutral-100 rounded-xl w-1/2" />
@@ -142,7 +147,8 @@ export function CustomPageView() {
         </div>
       ) : (
         <>
-          <section className="px-6 sm:px-10 py-12 sm:py-16 bg-[#fff0ea]/70 border-b border-neutral-100">
+          <section className="w-full py-12 sm:py-16 bg-[#fff0ea]/70 border-b border-neutral-100">
+            <div className="max-w-[1400px] mx-auto px-6 sm:px-10 lg:px-14">
             <Link
               to="/"
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-neutral-600 hover:text-neutral-950 mb-5"
@@ -182,10 +188,12 @@ export function CustomPageView() {
                 })}
               </div>
             )}
+            </div>
           </section>
 
           {(pageData.coverImage || pageData.body?.trim()) && (
-            <section className="px-6 sm:px-10 pt-12 pb-4 bg-white">
+            <section className="w-full pt-12 pb-4 bg-white">
+              <div className="max-w-[1400px] mx-auto px-6 sm:px-10 lg:px-14">
               <div className="max-w-3xl space-y-8">
                 {pageData.coverImage && (
                   <div className="aspect-[16/9] w-full rounded-[22px] overflow-hidden border border-neutral-200/80 bg-neutral-100">
@@ -199,10 +207,12 @@ export function CustomPageView() {
                 )}
                 {pageData.body?.trim() && <RichContent content={pageData.body} />}
               </div>
+              </div>
             </section>
           )}
 
-          <section className="px-6 sm:px-10 py-14 bg-white">
+          <section className="w-full py-14 bg-white">
+            <div className="max-w-[1400px] mx-auto px-6 sm:px-10 lg:px-14">
             {loading ? (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 {[0, 1, 2].map((i) => (
@@ -292,6 +302,7 @@ export function CustomPageView() {
                 </button>
               </div>
             )}
+            </div>
           </section>
         </>
       )}

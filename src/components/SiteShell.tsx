@@ -1,7 +1,12 @@
 import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Mail, Menu, X, Globe, Github, Linkedin, Instagram } from 'lucide-react';
-import type { CustomPage, SiteSettings } from '../types/cms.ts';
+import { ArrowRight, Mail, Menu, X, Globe, Github, Linkedin, Instagram } from 'lucide-react';
+import type { AppItem, CustomPage, SiteSettings } from '../types/cms.ts';
+import {
+  normalizeFooterConfig,
+  normalizeHeaderConfig,
+  normalizePrivacyPolicy,
+} from '../lib/siteDefaults.ts';
 import { ThardLogoMark } from './Icons.tsx';
 
 function SocialIcon({ platform }: { platform: string }) {
@@ -19,14 +24,33 @@ function SocialIcon({ platform }: { platform: string }) {
   return <Globe className="w-4 h-4" />;
 }
 
+function isDarkHex(hex: string): boolean {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 3 && clean.length !== 6) return false;
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean;
+  const r = parseInt(full.slice(0, 2), 16);
+  const g = parseInt(full.slice(2, 4), 16);
+  const b = parseInt(full.slice(4, 6), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance < 0.5;
+}
+
 export function SiteShell({
   siteSettings,
   customPages = [],
+  apps = [],
   heroBgHeader = false,
   children,
 }: {
   siteSettings: SiteSettings;
   customPages?: CustomPage[];
+  apps?: AppItem[];
   heroBgHeader?: boolean;
   children: React.ReactNode;
 }) {
@@ -34,9 +58,27 @@ export function SiteShell({
   const location = useLocation();
   const navigate = useNavigate();
 
+  const headerCfg = normalizeHeaderConfig(siteSettings.headerConfigJson);
+  const footerCfg = normalizeFooterConfig(siteSettings.footerConfigJson);
+  const privacyCfg = normalizePrivacyPolicy(siteSettings.privacyPolicyJson);
+
+  const hiddenHashes = new Set<string>();
+  if (siteSettings.appsVisible === false) hiddenHashes.add('#apps');
+  if (siteSettings.upcomingAppsVisible === false) hiddenHashes.add('#upcoming');
+  if (siteSettings.howWeWorkVisible === false) hiddenHashes.add('#how-we-work');
+  if (siteSettings.servicesVisible === false) hiddenHashes.add('#services');
+  if (siteSettings.pricingVisible === false) hiddenHashes.add('#pricing');
+  if (siteSettings.faqVisible === false) hiddenHashes.add('#faq');
+  if (siteSettings.blogVisible === false) hiddenHashes.add('#blog');
+  if (siteSettings.contactVisible === false) hiddenHashes.add('#contact');
+
+  const isPrivacyHref = (href: string) =>
+    href === '/privacy-policy' || href === '/privacy';
+
   const baseNavLinks = siteSettings.navLinksJson.filter((link) => {
-    if (!siteSettings.pricingVisible && link.href === '#pricing') return false;
+    if (hiddenHashes.has(link.href)) return false;
     if (link.href === '/admin') return false;
+    if (privacyCfg.enabled === false && isPrivacyHref(link.href)) return false;
     return true;
   });
 
@@ -68,86 +110,263 @@ export function SiteShell({
     }
   };
 
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-[#7c3aed] via-[#c026d3] to-[#f58a4f] py-4 px-3 sm:py-8 sm:px-6 lg:py-10 lg:px-8">
-      <div className="max-w-[1200px] mx-auto bg-white rounded-[32px] shadow-[0_32px_90px_-20px_rgba(30,10,60,0.35)] overflow-hidden">
-        {/* Top Navbar */}
-        <header
-          className={`${
-            heroBgHeader ? 'bg-[#fff0ea]' : 'bg-white border-b border-neutral-100'
-          } px-5 sm:px-10 py-5`}
+  // Header dynamic styles
+  const headerTopMarginClass =
+    headerCfg.topMargin === 'none'
+      ? 'mt-0'
+      : headerCfg.topMargin === 'sm'
+        ? 'mt-2 sm:mt-3'
+        : headerCfg.topMargin === 'lg'
+          ? 'mt-7 sm:mt-10'
+          : 'mt-4 sm:mt-6';
+
+  const headerPaddingClass =
+    headerCfg.paddingY === 'compact'
+      ? 'py-3'
+      : headerCfg.paddingY === 'spacious'
+        ? 'py-6 sm:py-7'
+        : 'py-4 sm:py-5';
+
+  const customHeaderBg = headerCfg.backgroundColor?.trim() || '';
+  const isHeaderDark =
+    headerCfg.textColor?.trim() === '#ffffff' ||
+    (customHeaderBg ? isDarkHex(customHeaderBg) : false);
+
+  const headerSurfaceClass = customHeaderBg
+    ? ''
+    : heroBgHeader && headerCfg.transparentOnHero
+      ? 'bg-[#fff0ea]'
+      : 'bg-white';
+
+  const headerBorderClass = headerCfg.borderBottom
+    ? isHeaderDark
+      ? 'border-b border-white/10'
+      : heroBgHeader && headerCfg.transparentOnHero && !customHeaderBg
+        ? 'border-b border-black/[0.05]'
+        : 'border-b border-neutral-100'
+    : '';
+
+  const headerStickyClass = headerCfg.sticky ? 'sticky top-0 z-40' : '';
+
+  const headerTextStyle: React.CSSProperties = {
+    ...(customHeaderBg ? { backgroundColor: customHeaderBg } : {}),
+    ...(headerCfg.textColor?.trim() ? { color: headerCfg.textColor.trim() } : {}),
+  };
+
+  const navLinkClass = `whitespace-nowrap shrink-0 hover:underline underline-offset-4 transition-colors ${
+    isHeaderDark ? 'text-white/85 hover:text-white' : 'text-neutral-700 hover:text-neutral-950'
+  }`;
+
+  const renderBrand = (showLogo: boolean, showName: boolean, darkText: boolean) => {
+    if (!showLogo && !showName) return null;
+    return (
+      <Link
+        to="/"
+        className="flex items-center gap-3 whitespace-nowrap shrink-0 group"
+        aria-label={`${siteSettings.brandName} home`}
+      >
+        {showLogo && (
+          <ThardLogoMark logoUrl={siteSettings.logoUrl} brandName={siteSettings.brandName} />
+        )}
+        {showName && (
+          <span
+            className={`font-display text-lg font-bold tracking-tight ${
+              darkText ? 'text-white' : 'text-neutral-950'
+            }`}
+          >
+            {siteSettings.brandName}
+          </span>
+        )}
+      </Link>
+    );
+  };
+
+  const renderHeaderActions = () => (
+    <div className="flex items-center gap-2.5 shrink-0">
+      {headerCfg.showCtaButton && headerCfg.ctaLabel?.trim() && (
+        headerCfg.ctaHref?.trim().startsWith('/') &&
+        !headerCfg.ctaHref.trim().startsWith('//') ? (
+          <Link
+            to={headerCfg.ctaHref.trim()}
+            className={`hidden sm:inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-display font-semibold transition-opacity whitespace-nowrap shrink-0 ${
+              isHeaderDark
+                ? 'bg-white text-neutral-950 hover:bg-neutral-100'
+                : 'bg-neutral-950 text-white hover:bg-neutral-800'
+            }`}
+          >
+            <span>{headerCfg.ctaLabel}</span>
+          </Link>
+        ) : (
+          <a
+            href={headerCfg.ctaHref?.trim() || '#contact'}
+            onClick={(e) => handleNavClick(e, headerCfg.ctaHref?.trim() || '#contact')}
+            className={`hidden sm:inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-display font-semibold transition-opacity whitespace-nowrap shrink-0 ${
+              isHeaderDark
+                ? 'bg-white text-neutral-950 hover:bg-neutral-100'
+                : 'bg-neutral-950 text-white hover:bg-neutral-800'
+            }`}
+          >
+            <span>{headerCfg.ctaLabel}</span>
+          </a>
+        )
+      )}
+
+      {headerCfg.showContactButton && siteSettings.contactVisible !== false && (
+        <a
+          href="#contact"
+          onClick={(e) => handleNavClick(e, '#contact')}
+          aria-label="Contact us"
+          title="Contact us"
+          className={`w-10 h-10 rounded-full inline-flex items-center justify-center transition-colors shadow-xs ${
+            isHeaderDark
+              ? 'bg-white/10 border border-white/15 text-white hover:bg-white/20'
+              : 'bg-white border border-neutral-200/90 text-neutral-800 hover:border-neutral-300 hover:bg-neutral-50'
+          }`}
         >
+          <Mail className="w-4 h-4" />
+        </a>
+      )}
+
+      <button
+        type="button"
+        onClick={() => setMobileOpen((v) => !v)}
+        aria-expanded={mobileOpen}
+        aria-label="Toggle navigation menu"
+        className={`md:hidden w-10 h-10 rounded-full inline-flex items-center justify-center ${
+          isHeaderDark
+            ? 'bg-white/10 border border-white/15 text-white'
+            : 'bg-white border border-neutral-200 text-neutral-800'
+        }`}
+      >
+        {mobileOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+      </button>
+    </div>
+  );
+
+  // Footer dynamic styles
+  const isFooterDark =
+    footerCfg.theme === 'dark' ||
+    (footerCfg.theme === 'custom' &&
+      (footerCfg.textColor?.trim() === '#ffffff' ||
+        (footerCfg.backgroundColor?.trim() ? isDarkHex(footerCfg.backgroundColor) : false)));
+
+  const footerSurfaceClass =
+    footerCfg.theme === 'dark'
+      ? 'bg-neutral-950 text-white border-t border-neutral-800'
+      : footerCfg.theme === 'warm'
+        ? 'bg-[#fff9f6] text-neutral-950 border-t border-[#f58a4f]/15'
+        : footerCfg.theme === 'custom'
+          ? 'border-t border-neutral-200/40'
+          : 'bg-neutral-50/80 text-neutral-950 border-t border-neutral-200/80';
+
+  const footerPaddingClass =
+    footerCfg.paddingY === 'compact'
+      ? 'py-8 sm:py-10'
+      : footerCfg.paddingY === 'spacious'
+        ? 'py-16 sm:py-24'
+        : 'py-12 sm:py-16';
+
+  const footerColsClass =
+    footerCfg.columnsCount === 2
+      ? 'grid-cols-2'
+      : footerCfg.columnsCount === 4
+        ? 'grid-cols-2 sm:grid-cols-4'
+        : 'grid-cols-2 sm:grid-cols-3';
+
+  const footerStyle: React.CSSProperties = {
+    ...(footerCfg.theme === 'custom' && footerCfg.backgroundColor?.trim()
+      ? { backgroundColor: footerCfg.backgroundColor.trim() }
+      : {}),
+    ...(footerCfg.theme === 'custom' && footerCfg.textColor?.trim()
+      ? { color: footerCfg.textColor.trim() }
+      : {}),
+  };
+
+  const footerMutedClass = isFooterDark ? 'text-neutral-400' : 'text-neutral-600';
+  const footerHeadingClass = isFooterDark ? 'text-white' : 'text-neutral-950';
+  const footerLinkHoverClass = isFooterDark ? 'hover:text-white' : 'hover:text-neutral-950';
+
+  return (
+    <div className="min-h-screen w-full bg-white flex flex-col">
+      {/* Full-width Header with configurable top margin before header */}
+      <header
+        style={headerTextStyle}
+        className={`w-full ${headerTopMarginClass} ${headerStickyClass} ${headerSurfaceClass} ${headerBorderClass} ${headerPaddingClass}`}
+      >
+        <div className="max-w-[1400px] mx-auto px-6 sm:px-10 lg:px-14">
           <div className="flex items-center justify-between gap-6">
-            {/* Brand Logo */}
-            <Link
-              to="/"
-              className="flex items-center gap-3 whitespace-nowrap shrink-0 group"
-              aria-label={`${siteSettings.brandName} home`}
-            >
-              <ThardLogoMark
-                logoUrl={siteSettings.logoUrl}
-                brandName={siteSettings.brandName}
-              />
-              <span className="font-display text-lg font-bold tracking-tight text-neutral-950">
-                {siteSettings.brandName}
-              </span>
-            </Link>
+            {headerCfg.alignment === 'left' ? (
+              <div className="flex items-center gap-8 lg:gap-10 min-w-0">
+                {renderBrand(headerCfg.showLogo, headerCfg.showBrandName, isHeaderDark)}
+                <nav
+                  aria-label="Main navigation"
+                  className="hidden md:flex items-center gap-6 lg:gap-7 text-sm font-medium"
+                >
+                  {visibleNavLinks.map((item, idx) =>
+                    item.href.startsWith('/') && !item.href.startsWith('//') ? (
+                      <Link
+                        key={`${item.label}-${item.href}-${idx}`}
+                        to={item.href}
+                        className={navLinkClass}
+                      >
+                        {item.label}
+                      </Link>
+                    ) : (
+                      <a
+                        key={`${item.label}-${item.href}-${idx}`}
+                        href={item.href}
+                        onClick={(e) => handleNavClick(e, item.href)}
+                        className={navLinkClass}
+                      >
+                        {item.label}
+                      </a>
+                    ),
+                  )}
+                </nav>
+              </div>
+            ) : (
+              <>
+                {renderBrand(headerCfg.showLogo, headerCfg.showBrandName, isHeaderDark)}
+                <nav
+                  aria-label="Main navigation"
+                  className={`hidden md:flex items-center gap-6 lg:gap-7 text-sm font-medium ${
+                    headerCfg.alignment === 'center' ? 'flex-1 justify-center' : ''
+                  }`}
+                >
+                  {visibleNavLinks.map((item, idx) =>
+                    item.href.startsWith('/') && !item.href.startsWith('//') ? (
+                      <Link
+                        key={`${item.label}-${item.href}-${idx}`}
+                        to={item.href}
+                        className={navLinkClass}
+                      >
+                        {item.label}
+                      </Link>
+                    ) : (
+                      <a
+                        key={`${item.label}-${item.href}-${idx}`}
+                        href={item.href}
+                        onClick={(e) => handleNavClick(e, item.href)}
+                        className={navLinkClass}
+                      >
+                        {item.label}
+                      </a>
+                    ),
+                  )}
+                </nav>
+              </>
+            )}
 
-            {/* Center Links */}
-            <nav
-              aria-label="Main navigation"
-              className="hidden md:flex items-center gap-6 lg:gap-7 text-sm font-medium text-neutral-700"
-            >
-              {visibleNavLinks.map((item, idx) =>
-                item.href.startsWith('/') && !item.href.startsWith('//') ? (
-                  <Link
-                    key={`${item.label}-${item.href}-${idx}`}
-                    to={item.href}
-                    className="whitespace-nowrap shrink-0 hover:text-neutral-950 hover:underline underline-offset-4 transition-colors"
-                  >
-                    {item.label}
-                  </Link>
-                ) : (
-                  <a
-                    key={`${item.label}-${item.href}-${idx}`}
-                    href={item.href}
-                    onClick={(e) => handleNavClick(e, item.href)}
-                    className="whitespace-nowrap shrink-0 hover:text-neutral-950 hover:underline underline-offset-4 transition-colors"
-                  >
-                    {item.label}
-                  </a>
-                ),
-              )}
-            </nav>
-
-            {/* Right Round Icon Buttons */}
-            <div className="flex items-center gap-2.5 shrink-0">
-              <a
-                href="#contact"
-                onClick={(e) => handleNavClick(e, '#contact')}
-                aria-label="Contact us"
-                title="Contact us"
-                className="w-10 h-10 rounded-full bg-white border border-neutral-200/90 text-neutral-800 inline-flex items-center justify-center hover:border-neutral-300 hover:bg-neutral-50 transition-colors shadow-xs"
-              >
-                <Mail className="w-4 h-4" />
-              </a>
-              <button
-                type="button"
-                onClick={() => setMobileOpen((v) => !v)}
-                aria-expanded={mobileOpen}
-                aria-label="Toggle navigation menu"
-                className="md:hidden w-10 h-10 rounded-full bg-white border border-neutral-200 text-neutral-800 inline-flex items-center justify-center"
-              >
-                {mobileOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
-              </button>
-            </div>
+            {renderHeaderActions()}
           </div>
 
           {/* Mobile Drawer */}
           {mobileOpen && (
             <nav
               aria-label="Mobile navigation"
-              className="md:hidden mt-4 pt-4 border-t border-neutral-200/70 flex flex-col gap-3 pb-2"
+              className={`md:hidden mt-4 pt-4 border-t flex flex-col gap-3 pb-2 ${
+                isHeaderDark ? 'border-white/15' : 'border-neutral-200/70'
+              }`}
             >
               {visibleNavLinks.map((item, idx) =>
                 item.href.startsWith('/') && !item.href.startsWith('//') ? (
@@ -155,7 +374,9 @@ export function SiteShell({
                     key={`${item.label}-${item.href}-${idx}`}
                     to={item.href}
                     onClick={() => setMobileOpen(false)}
-                    className="text-sm font-medium text-neutral-800 py-1.5"
+                    className={`text-sm font-medium py-1.5 ${
+                      isHeaderDark ? 'text-white' : 'text-neutral-800'
+                    }`}
                   >
                     {item.label}
                   </Link>
@@ -164,66 +385,121 @@ export function SiteShell({
                     key={`${item.label}-${item.href}-${idx}`}
                     href={item.href}
                     onClick={(e) => handleNavClick(e, item.href)}
-                    className="text-sm font-medium text-neutral-800 py-1.5"
+                    className={`text-sm font-medium py-1.5 ${
+                      isHeaderDark ? 'text-white' : 'text-neutral-800'
+                    }`}
                   >
                     {item.label}
                   </a>
                 ),
               )}
+              {headerCfg.showCtaButton && headerCfg.ctaLabel?.trim() && (
+                <a
+                  href={headerCfg.ctaHref?.trim() || '#contact'}
+                  onClick={(e) => handleNavClick(e, headerCfg.ctaHref?.trim() || '#contact')}
+                  className="mt-1 inline-flex items-center justify-center px-4 py-2.5 rounded-xl bg-[#7c3aed] text-white text-xs font-semibold"
+                >
+                  {headerCfg.ctaLabel}
+                </a>
+              )}
             </nav>
           )}
-        </header>
+        </div>
+      </header>
 
-        <main>{children}</main>
+      <main className="flex-1 w-full">{children}</main>
 
-        {/* Footer */}
-        <footer className="border-t border-neutral-100 bg-neutral-50/70 px-6 sm:px-10 py-12 sm:py-14">
+      {/* Full-width Footer */}
+      <footer style={footerStyle} className={`w-full ${footerSurfaceClass} ${footerPaddingClass}`}>
+        <div className="max-w-[1400px] mx-auto px-6 sm:px-10 lg:px-14">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-10">
-            <div className="md:col-span-5 space-y-4">
-              <Link to="/" className="inline-flex items-center gap-3">
-                <ThardLogoMark
-                  logoUrl={siteSettings.logoUrl}
-                  brandName={siteSettings.brandName}
-                  size="sm"
-                />
-                <span className="font-display text-lg font-bold tracking-tight text-neutral-950">
-                  {siteSettings.brandName}
-                </span>
-              </Link>
-              <p className="text-sm text-neutral-600 leading-relaxed max-w-sm">
-                {siteSettings.description}
-              </p>
-              <div className="flex items-center gap-2.5 pt-1">
-                {siteSettings.socialLinksJson.map((s) => (
-                  <a
-                    key={s.platform}
-                    href={s.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={s.platform}
-                    className="w-9 h-9 rounded-full bg-white border border-neutral-200 text-neutral-700 inline-flex items-center justify-center hover:text-[#7c3aed] hover:border-[#7c3aed]/40 transition-colors"
-                  >
-                    <SocialIcon platform={s.platform} />
-                  </a>
-                ))}
-              </div>
-            </div>
+            {footerCfg.showBrandColumn && (
+              <div className="md:col-span-5 space-y-4">
+                {(footerCfg.showLogo || footerCfg.showBrandName) && (
+                  <Link to="/" className="inline-flex items-center gap-3">
+                    {footerCfg.showLogo && (
+                      <ThardLogoMark
+                        logoUrl={siteSettings.logoUrl}
+                        brandName={siteSettings.brandName}
+                        size="sm"
+                      />
+                    )}
+                    {footerCfg.showBrandName && (
+                      <span
+                        className={`font-display text-lg font-bold tracking-tight ${footerHeadingClass}`}
+                      >
+                        {siteSettings.brandName}
+                      </span>
+                    )}
+                  </Link>
+                )}
 
-            <div className="md:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-8">
-              {siteSettings.footerLinksJson.map((group) => (
-                <div key={group.title}>
-                  <h3 className="font-display text-sm font-semibold text-neutral-950 mb-3.5">
-                    {group.title}
-                  </h3>
-                  <ul className="space-y-2.5 text-sm text-neutral-600">
-                    {group.links
-                      .filter((link) => link.href !== '/admin')
-                      .map((link) => (
-                        <li key={link.label}>
+                {footerCfg.showDescription && (
+                  <p className={`text-sm leading-relaxed max-w-sm ${footerMutedClass}`}>
+                    {siteSettings.description}
+                  </p>
+                )}
+
+                {footerCfg.showSocialLinks && siteSettings.socialLinksJson.length > 0 && (
+                  <div className="flex items-center gap-2.5 pt-1">
+                    {siteSettings.socialLinksJson.map((s, sIdx) => (
+                      <a
+                        key={`${s.platform}-${sIdx}`}
+                        href={s.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={s.platform}
+                        className={`w-9 h-9 rounded-full inline-flex items-center justify-center transition-colors ${
+                          isFooterDark
+                            ? 'bg-white/10 border border-white/15 text-neutral-200 hover:text-white hover:border-white/40'
+                            : 'bg-white border border-neutral-200 text-neutral-700 hover:text-[#7c3aed] hover:border-[#7c3aed]/40'
+                        }`}
+                      >
+                        <SocialIcon platform={s.platform} />
+                      </a>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div
+              className={`${
+                footerCfg.showBrandColumn ? 'md:col-span-7' : 'md:col-span-12'
+              } grid ${footerColsClass} gap-8`}
+            >
+              {siteSettings.footerLinksJson.map((group) => {
+                const normalizedTitle = group.title.trim().toLowerCase();
+                const isAppsGroup = normalizedTitle === 'products' || normalizedTitle === 'apps';
+                const headingTitle = isAppsGroup ? 'Apps' : group.title;
+                const filteredStaticLinks = group.links.filter((link) => {
+                  if (link.href === '/admin') return false;
+                  if (hiddenHashes.has(link.href)) return false;
+                  if (privacyCfg.enabled === false && isPrivacyHref(link.href)) return false;
+                  return true;
+                });
+                const sourceLinks =
+                  isAppsGroup && apps.length > 0
+                    ? apps.map((app) => ({
+                        label: app.name?.trim() || app.slug,
+                        href: `/apps#${encodeURIComponent(app.slug)}`,
+                      }))
+                    : filteredStaticLinks;
+                const displayedLinks = isAppsGroup ? sourceLinks.slice(0, 4) : sourceLinks;
+                const hasMoreApps = isAppsGroup && sourceLinks.length > 4;
+
+                return (
+                  <div key={group.title}>
+                    <h3 className={`font-display text-sm font-semibold mb-3.5 ${footerHeadingClass}`}>
+                      {headingTitle}
+                    </h3>
+                    <ul className={`space-y-2.5 text-sm ${footerMutedClass}`}>
+                      {displayedLinks.map((link, linkIdx) => (
+                        <li key={`${link.label}-${link.href}-${linkIdx}`}>
                           {link.href.startsWith('/') ? (
                             <Link
                               to={link.href}
-                              className="hover:text-neutral-950 transition-colors"
+                              className={`${footerLinkHoverClass} transition-colors`}
                             >
                               {link.label}
                             </Link>
@@ -231,27 +507,62 @@ export function SiteShell({
                             <a
                               href={link.href}
                               onClick={(e) => handleNavClick(e, link.href)}
-                              className="hover:text-neutral-950 transition-colors"
+                              className={`${footerLinkHoverClass} transition-colors`}
                             >
                               {link.label}
                             </a>
                           )}
                         </li>
                       ))}
-                  </ul>
-                </div>
-              ))}
+                      {hasMoreApps && (
+                        <li className="pt-0.5">
+                          <Link
+                            to="/apps"
+                            className={`inline-flex items-center gap-1 text-sm font-semibold transition-colors ${
+                              isFooterDark
+                                ? 'text-[#a78bfa] hover:text-[#f58a4f]'
+                                : 'text-[#7c3aed] hover:text-[#f58a4f]'
+                            }`}
+                          >
+                            <span>More apps</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </Link>
+                        </li>
+                      )}
+                    </ul>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
-          <div className="mt-10 pt-6 border-t border-neutral-200/80 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-neutral-500">
-            <span>
-              © {new Date().getFullYear()} {siteSettings.brandName}. All rights reserved.
-            </span>
-            <span>{siteSettings.tagline}</span>
+          <div
+            className={`mt-10 pt-6 border-t flex flex-col sm:flex-row items-center justify-between gap-3 text-xs ${
+              isFooterDark ? 'border-white/10 text-neutral-400' : 'border-neutral-200/80 text-neutral-500'
+            }`}
+          >
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              {footerCfg.showCopyright && (
+                <span>
+                  {footerCfg.copyrightText?.trim() ||
+                    `© ${new Date().getFullYear()} ${siteSettings.brandName}. All rights reserved.`}
+                </span>
+              )}
+              {footerCfg.showPrivacyLink !== false && privacyCfg.enabled !== false && (
+                <Link
+                  to="/privacy-policy"
+                  className={`underline underline-offset-4 transition-colors ${footerLinkHoverClass}`}
+                >
+                  {footerCfg.privacyLinkLabel?.trim() || 'Privacy Policy'}
+                </Link>
+              )}
+              {footerCfg.bottomNote?.trim() && <span>{footerCfg.bottomNote.trim()}</span>}
+            </div>
+
+            {footerCfg.showTagline && <span>{siteSettings.tagline}</span>}
           </div>
-        </footer>
-      </div>
+        </div>
+      </footer>
     </div>
   );
 }

@@ -4,7 +4,7 @@ import { ArrowLeft } from 'lucide-react';
 import { ResilientImage } from '../components/ResilientImage.tsx';
 import { RichContent } from '../components/RichContent.tsx';
 import { SiteShell } from '../components/SiteShell.tsx';
-import type { BlogPost, CustomPage, PublicSiteData, SiteSettings } from '../types/cms.ts';
+import type { AppItem, BlogPost, CustomPage, PublicSiteData, SiteSettings } from '../types/cms.ts';
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString('en-US', {
@@ -18,6 +18,7 @@ export function BlogDetailPage() {
   const { pageSlug, slug } = useParams<{ pageSlug?: string; slug: string }>();
   const [siteSettings, setSiteSettings] = useState<SiteSettings | null>(null);
   const [customPages, setCustomPages] = useState<CustomPage[]>([]);
+  const [apps, setApps] = useState<AppItem[]>([]);
   const [parentPage, setParentPage] = useState<CustomPage | null>(null);
   const [post, setPost] = useState<BlogPost | null>(null);
   const [related, setRelated] = useState<BlogPost[]>([]);
@@ -30,6 +31,7 @@ export function BlogDetailPage() {
       .then((d: PublicSiteData) => {
         setSiteSettings(d.siteSettings);
         setCustomPages(d.customPages || []);
+        setApps(d.apps || []);
       })
       .catch(() => {});
   }, []);
@@ -82,8 +84,11 @@ export function BlogDetailPage() {
 
   if (!siteSettings) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-[#7c3aed] via-[#c026d3] to-[#f58a4f] py-8 px-4">
-        <div className="max-w-[1200px] mx-auto bg-white rounded-[32px] p-10 min-h-[540px] animate-pulse" />
+      <div className="min-h-screen bg-white w-full py-10 px-6 sm:px-10 lg:px-14">
+        <div className="max-w-[1400px] mx-auto min-h-[540px] animate-pulse space-y-6">
+          <div className="h-10 bg-neutral-100 rounded-xl w-48" />
+          <div className="h-64 bg-neutral-100 rounded-2xl max-w-3xl" />
+        </div>
       </div>
     );
   }
@@ -92,7 +97,7 @@ export function BlogDetailPage() {
   const backLabel = parentPage ? `Back to ${parentPage.title}` : 'All blog posts';
 
   return (
-    <SiteShell siteSettings={siteSettings} customPages={customPages}>
+    <SiteShell siteSettings={siteSettings} customPages={customPages} apps={apps}>
       {loading ? (
         <div className="px-6 sm:px-10 py-16 max-w-3xl mx-auto space-y-6 animate-pulse">
           <div className="h-8 bg-neutral-100 rounded-xl w-2/3" />
@@ -116,7 +121,7 @@ export function BlogDetailPage() {
           </Link>
         </div>
       ) : (
-        <article className="px-6 sm:px-10 py-12 sm:py-16">
+        <article className="w-full py-12 sm:py-16 px-6 sm:px-10 lg:px-14">
           <div className="max-w-3xl mx-auto">
             <Link
               to={backHref}

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { AppDownloadLink, AppItem } from '../types/cms.ts';
 import { DownloadButtonIcon, DynamicIcon } from './Icons.tsx';
 
-function getAppDownloadLinks(app: AppItem): AppDownloadLink[] {
+export function getAppDownloadLinks(app: AppItem): AppDownloadLink[] {
   if (Array.isArray(app.downloadLinksJson) && app.downloadLinksJson.length > 0) {
     return app.downloadLinksJson.filter((btn) => Boolean(btn?.url?.trim()));
   }
@@ -27,7 +28,7 @@ function getAppDownloadLinks(app: AppItem): AppDownloadLink[] {
   return fallback;
 }
 
-function isSafeLinkHref(raw: string): boolean {
+export function isSafeLinkHref(raw: string): boolean {
   const val = raw.trim();
   if (!val) return false;
   if (
@@ -43,6 +44,122 @@ function isSafeLinkHref(raw: string): boolean {
   } catch {
     return false;
   }
+}
+
+export function AppCard({
+  app,
+  id,
+  className = '',
+}: {
+  app: AppItem;
+  id?: string;
+  className?: string;
+}) {
+  const links = getAppDownloadLinks(app).filter((btn) => isSafeLinkHref(btn.url));
+  const accessibleName = app.name?.trim() || app.slug || 'App';
+
+  return (
+    <article
+      id={id}
+      className={`rounded-[20px] border border-neutral-200/90 bg-white p-6 sm:p-7 hover:border-neutral-300 hover:shadow-[0_14px_34px_-16px_rgba(17,24,39,0.16)] transition-all flex flex-col justify-between gap-5 ${className}`}
+    >
+      {app.iconOnly ? (
+        <div className="flex-1 flex items-center justify-center py-3">
+          {app.iconUrl ? (
+            <img
+              src={app.iconUrl}
+              alt={`${accessibleName} icon`}
+              referrerPolicy="no-referrer"
+              className="w-20 h-20 rounded-2xl object-cover shadow-sm"
+            />
+          ) : (
+            <span
+              className="w-20 h-20 rounded-2xl text-white inline-flex items-center justify-center shadow-sm"
+              style={{ backgroundColor: app.accentColor }}
+              aria-label={`${accessibleName} icon`}
+            >
+              <DynamicIcon name={app.iconKey} className="w-9 h-9" />
+            </span>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <div className="flex items-center gap-3.5">
+            {app.iconUrl ? (
+              <img
+                src={app.iconUrl}
+                alt={`${accessibleName} icon`}
+                referrerPolicy="no-referrer"
+                className="w-12 h-12 rounded-2xl object-cover shrink-0 shadow-sm"
+              />
+            ) : (
+              <span
+                className="w-12 h-12 rounded-2xl text-white inline-flex items-center justify-center shrink-0 shadow-sm"
+                style={{ backgroundColor: app.accentColor }}
+              >
+                <DynamicIcon name={app.iconKey} className="w-6 h-6" />
+              </span>
+            )}
+            {(app.category?.trim() || app.name?.trim()) && (
+              <div className="min-w-0">
+                {app.category?.trim() && (
+                  <span className="text-xs font-medium text-neutral-500 block truncate">
+                    {app.category}
+                  </span>
+                )}
+                {app.name?.trim() && (
+                  <h3 className="font-display text-xl font-bold tracking-tight text-neutral-950 truncate">
+                    {app.name}
+                  </h3>
+                )}
+              </div>
+            )}
+          </div>
+
+          {app.shortDescription?.trim() && (
+            <p className="text-sm sm:text-[15px] text-neutral-600 leading-relaxed">
+              {app.shortDescription}
+            </p>
+          )}
+        </div>
+      )}
+
+      {links.length > 0 && (
+        <div
+          className={`flex flex-wrap items-center gap-2.5 ${
+            app.iconOnly ? 'justify-center' : ''
+          }`}
+        >
+          {links.map((btn, btnIdx) => {
+            const iconOnlyBtn = Boolean(btn.iconOnly) || !btn.label?.trim();
+            const isPrimary = btnIdx === 0;
+            const baseColor = isPrimary
+              ? 'bg-neutral-950 text-white hover:bg-neutral-800'
+              : 'bg-neutral-100 text-neutral-900 border border-neutral-200 hover:bg-neutral-200/70';
+
+            return (
+              <a
+                key={`${btn.iconKey}-${btn.label}-${btnIdx}`}
+                href={btn.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={btn.label?.trim() || `Download ${accessibleName}`}
+                title={btn.label?.trim() || undefined}
+                className={
+                  iconOnlyBtn
+                    ? `w-10 h-10 rounded-xl inline-flex items-center justify-center transition-colors shrink-0 ${baseColor}`
+                    : `inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${baseColor}`
+                }
+              >
+                <DownloadButtonIcon name={btn.iconKey} className="w-4 h-4" />
+                {!iconOnlyBtn && <span>{btn.label}</span>}
+              </a>
+            );
+          })}
+        </div>
+      )}
+    </article>
+  );
 }
 
 export function AppsShowcaseSection({
@@ -136,8 +253,9 @@ export function AppsShowcaseSection({
   const shownEnd = Math.min(apps.length, activeIndex + visibleCount);
 
   return (
-    <section id="apps" className="px-6 sm:px-10 py-16 sm:py-20 bg-white">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 mb-10">
+    <section id="apps" className="w-full py-16 sm:py-20 bg-white">
+      <div className="max-w-[1400px] mx-auto px-6 sm:px-10 lg:px-14">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 mb-10">
         <div className="max-w-2xl">
           <p className="text-xs font-semibold tracking-wide text-[#7c3aed] mb-2">
             Built by {brandName}
@@ -146,35 +264,45 @@ export function AppsShowcaseSection({
             Thoughtful apps for everyday moments
           </h2>
           <p className="mt-3 text-base text-neutral-600 leading-relaxed">
-            Every product in our suite is crafted to feel fast, calm, and intuitive from the very first tap.
+            Every app in our suite is crafted to feel fast, calm, and intuitive from the very first tap.
           </p>
         </div>
 
-        {apps.length > visibleCount && (
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="font-mono text-xs text-neutral-500 tabular-nums mr-1">
-              {visibleCount === 1
-                ? `${activeIndex + 1} / ${apps.length}`
-                : `${activeIndex + 1}–${shownEnd} / ${apps.length}`}
-            </span>
-            <button
-              type="button"
-              onClick={() => scrollToIndex(activeIndex <= 0 ? maxIndex : activeIndex - 1)}
-              aria-label="Scroll apps left"
-              className="w-9 h-9 rounded-xl border border-neutral-200 bg-white text-neutral-800 inline-flex items-center justify-center hover:bg-neutral-50 hover:border-neutral-300 transition-colors cursor-pointer"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => scrollToIndex(activeIndex >= maxIndex ? 0 : activeIndex + 1)}
-              aria-label="Scroll apps right"
-              className="w-9 h-9 rounded-xl border border-neutral-200 bg-white text-neutral-800 inline-flex items-center justify-center hover:bg-neutral-50 hover:border-neutral-300 transition-colors cursor-pointer"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-4 shrink-0">
+          <Link
+            to="/apps"
+            className="inline-flex items-center gap-1.5 font-display text-sm font-semibold text-[#7c3aed] hover:text-[#f58a4f] transition-colors whitespace-nowrap shrink-0"
+          >
+            <span>View all apps</span>
+            <ArrowRight className="w-4 h-4" />
+          </Link>
+
+          {apps.length > visibleCount && (
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="font-mono text-xs text-neutral-500 tabular-nums mr-1">
+                {visibleCount === 1
+                  ? `${activeIndex + 1} / ${apps.length}`
+                  : `${activeIndex + 1}–${shownEnd} / ${apps.length}`}
+              </span>
+              <button
+                type="button"
+                onClick={() => scrollToIndex(activeIndex <= 0 ? maxIndex : activeIndex - 1)}
+                aria-label="Scroll apps left"
+                className="w-9 h-9 rounded-xl border border-neutral-200 bg-white text-neutral-800 inline-flex items-center justify-center hover:bg-neutral-50 hover:border-neutral-300 transition-colors cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => scrollToIndex(activeIndex >= maxIndex ? 0 : activeIndex + 1)}
+                aria-label="Scroll apps right"
+                className="w-9 h-9 rounded-xl border border-neutral-200 bg-white text-neutral-800 inline-flex items-center justify-center hover:bg-neutral-50 hover:border-neutral-300 transition-colors cursor-pointer"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Horizontal scrollable grid: 1 card visible on mobile, 2 cards visible on desktop */}
@@ -191,113 +319,10 @@ export function AppsShowcaseSection({
         aria-label="Apps showcase"
         className="relative grid grid-flow-col gap-5 auto-cols-[100%] md:auto-cols-[calc((100%-20px)/2)] overflow-x-auto scroll-smooth snap-x snap-mandatory pb-2 focus:outline-none [scrollbar-width:thin]"
       >
-        {apps.map((app) => {
-          const links = getAppDownloadLinks(app).filter((btn) => isSafeLinkHref(btn.url));
-          const accessibleName = app.name?.trim() || app.slug || 'App';
-
-          return (
-            <article
-              key={app.id}
-              className="snap-start rounded-[20px] border border-neutral-200/90 bg-white p-6 sm:p-7 hover:border-neutral-300 hover:shadow-[0_14px_34px_-16px_rgba(17,24,39,0.16)] transition-all flex flex-col justify-between gap-5"
-            >
-              {app.iconOnly ? (
-                <div className="flex-1 flex items-center justify-center py-3">
-                  {app.iconUrl ? (
-                    <img
-                      src={app.iconUrl}
-                      alt={`${accessibleName} icon`}
-                      referrerPolicy="no-referrer"
-                      className="w-20 h-20 rounded-2xl object-cover shadow-sm"
-                    />
-                  ) : (
-                    <span
-                      className="w-20 h-20 rounded-2xl text-white inline-flex items-center justify-center shadow-sm"
-                      style={{ backgroundColor: app.accentColor }}
-                      aria-label={`${accessibleName} icon`}
-                    >
-                      <DynamicIcon name={app.iconKey} className="w-9 h-9" />
-                    </span>
-                  )}
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  <div className="flex items-center gap-3.5">
-                    {app.iconUrl ? (
-                      <img
-                        src={app.iconUrl}
-                        alt={`${accessibleName} icon`}
-                        referrerPolicy="no-referrer"
-                        className="w-12 h-12 rounded-2xl object-cover shrink-0 shadow-sm"
-                      />
-                    ) : (
-                      <span
-                        className="w-12 h-12 rounded-2xl text-white inline-flex items-center justify-center shrink-0 shadow-sm"
-                        style={{ backgroundColor: app.accentColor }}
-                      >
-                        <DynamicIcon name={app.iconKey} className="w-6 h-6" />
-                      </span>
-                    )}
-                    {(app.category?.trim() || app.name?.trim()) && (
-                      <div className="min-w-0">
-                        {app.category?.trim() && (
-                          <span className="text-xs font-medium text-neutral-500 block truncate">
-                            {app.category}
-                          </span>
-                        )}
-                        {app.name?.trim() && (
-                          <h3 className="font-display text-xl font-bold tracking-tight text-neutral-950 truncate">
-                            {app.name}
-                          </h3>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  {app.shortDescription?.trim() && (
-                    <p className="text-sm sm:text-[15px] text-neutral-600 leading-relaxed">
-                      {app.shortDescription}
-                    </p>
-                  )}
-                </div>
-              )}
-
-              {links.length > 0 && (
-                <div
-                  className={`flex flex-wrap items-center gap-2.5 ${
-                    app.iconOnly ? 'justify-center' : ''
-                  }`}
-                >
-                  {links.map((btn, btnIdx) => {
-                    const iconOnlyBtn = Boolean(btn.iconOnly) || !btn.label?.trim();
-                    const isPrimary = btnIdx === 0;
-                    const baseColor = isPrimary
-                      ? 'bg-neutral-950 text-white hover:bg-neutral-800'
-                      : 'bg-neutral-100 text-neutral-900 border border-neutral-200 hover:bg-neutral-200/70';
-
-                    return (
-                      <a
-                        key={`${btn.iconKey}-${btn.label}-${btnIdx}`}
-                        href={btn.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label={btn.label?.trim() || `Download ${accessibleName}`}
-                        title={btn.label?.trim() || undefined}
-                        className={
-                          iconOnlyBtn
-                            ? `w-10 h-10 rounded-xl inline-flex items-center justify-center transition-colors shrink-0 ${baseColor}`
-                            : `inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${baseColor}`
-                        }
-                      >
-                        <DownloadButtonIcon name={btn.iconKey} className="w-4 h-4" />
-                        {!iconOnlyBtn && <span>{btn.label}</span>}
-                      </a>
-                    );
-                  })}
-                </div>
-              )}
-            </article>
-          );
-        })}
+        {apps.map((app) => (
+          <AppCard key={app.id} app={app} className="snap-start" />
+        ))}
+        </div>
       </div>
     </section>
   );

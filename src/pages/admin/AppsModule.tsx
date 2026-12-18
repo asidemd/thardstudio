@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowDown, ArrowUp, ImagePlus, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Eye, EyeOff, ImagePlus, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { DownloadButtonIcon, DynamicIcon } from '../../components/Icons.tsx';
 import { useAuth } from '../../lib/authContext.tsx';
 import type { AppDownloadLink, AppItem } from '../../types/cms.ts';
@@ -24,6 +24,7 @@ const EMPTY_APP: Omit<AppItem, 'id'> = {
   playStoreUrl: '',
   downloadLinksJson: DEFAULT_DOWNLOAD_LINKS.map((btn) => ({ ...btn })),
   featuredInHero: true,
+  visible: true,
   sortOrder: 0,
 };
 
@@ -163,6 +164,7 @@ export function AppsModule() {
           ...editing,
           iconUrl: editing.iconUrl?.trim() || null,
           iconOnly: Boolean(editing.iconOnly),
+          visible: editing.visible !== false,
           appStoreUrl: firstApple,
           playStoreUrl: firstPlay,
           downloadLinksJson: normalizedLinks,
@@ -178,6 +180,25 @@ export function AppsModule() {
       setError(err instanceof Error ? err.message : 'Save failed');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const toggleAppVisibility = async (app: AppItem) => {
+    const nextVisible = app.visible === false;
+    setApps((prev) =>
+      prev.map((row) => (row.id === app.id ? { ...row, visible: nextVisible } : row)),
+    );
+    try {
+      const res = await authFetch(`/api/admin/apps/${app.id}/visibility`, {
+        method: 'PATCH',
+        body: JSON.stringify({ visible: nextVisible }),
+      });
+      if (!res.ok) throw new Error('Visibility toggle failed');
+    } catch {
+      setApps((prev) =>
+        prev.map((row) => (row.id === app.id ? { ...row, visible: !nextVisible } : row)),
+      );
+      setError('Failed to toggle app visibility');
     }
   };
 
@@ -511,15 +532,27 @@ export function AppsModule() {
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
-            <label className="inline-flex items-center gap-2 text-sm cursor-pointer">
-              <input
-                type="checkbox"
-                checked={editing.featuredInHero}
-                onChange={(e) => setEditing({ ...editing, featuredInHero: e.target.checked })}
-                className="w-4 h-4 accent-[#7c3aed]"
-              />
-              <span>Feature in Hero tiles</span>
-            </label>
+            <div className="flex flex-wrap items-center gap-5">
+              <label className="inline-flex items-center gap-2 text-sm cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editing.visible !== false}
+                  onChange={(e) => setEditing({ ...editing, visible: e.target.checked })}
+                  className="w-4 h-4 accent-[#7c3aed]"
+                />
+                <span>Show on public page</span>
+              </label>
+
+              <label className="inline-flex items-center gap-2 text-sm cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editing.featuredInHero}
+                  onChange={(e) => setEditing({ ...editing, featuredInHero: e.target.checked })}
+                  className="w-4 h-4 accent-[#7c3aed]"
+                />
+                <span>Feature in Hero tiles</span>
+              </label>
+            </div>
 
             <div className="flex items-center gap-3">
               <button
@@ -568,7 +601,9 @@ export function AppsModule() {
                   )}
                   <div className="min-w-0">
                     <div className="font-display text-sm font-bold text-neutral-950 flex items-center gap-2 flex-wrap">
-                      <span>{app.name || app.slug}</span>
+                      <span className={app.visible === false ? 'text-neutral-400' : ''}>
+                        {app.name || app.slug}
+                      </span>
                       {app.category && (
                         <span className="font-normal text-xs text-neutral-500">· {app.category}</span>
                       )}
@@ -576,6 +611,9 @@ export function AppsModule() {
                         <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-neutral-100 text-neutral-700">
                           Icon-only
                         </span>
+                      )}
+                      {app.visible === false && (
+                        <span className="text-xs font-normal text-neutral-400">· Hidden</span>
                       )}
                       <span className="text-[11px] font-normal text-neutral-400">
                         · {btnCount} {btnCount === 1 ? 'button' : 'buttons'}
@@ -588,6 +626,19 @@ export function AppsModule() {
                 </div>
 
                 <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => toggleAppVisibility(app)}
+                    aria-label={app.visible === false ? `Show ${app.name || app.slug}` : `Hide ${app.name || app.slug}`}
+                    title={app.visible === false ? 'Hidden from public page' : 'Visible on public page'}
+                    className={`p-2 rounded-lg border cursor-pointer ${
+                      app.visible === false
+                        ? 'border-neutral-200 bg-neutral-100 text-neutral-400 hover:text-neutral-700'
+                        : 'border-neutral-200 text-neutral-700 hover:bg-neutral-50'
+                    }`}
+                  >
+                    {app.visible === false ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  </button>
                   <button
                     type="button"
                     onClick={() => moveApp(idx, -1)}

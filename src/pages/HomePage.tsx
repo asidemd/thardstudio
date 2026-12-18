@@ -15,6 +15,7 @@ import { DynamicIcon } from '../components/Icons.tsx';
 import { OfferBar } from '../components/OfferBar.tsx';
 import { ResilientImage } from '../components/ResilientImage.tsx';
 import { SiteShell } from '../components/SiteShell.tsx';
+import { UpcomingAppsSection } from '../components/UpcomingAppsSection.tsx';
 import type { PublicSiteData } from '../types/cms.ts';
 
 function formatDate(iso: string): string {
@@ -127,8 +128,8 @@ export function HomePage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-[#7c3aed] via-[#c026d3] to-[#f58a4f] py-8 px-4 sm:px-8">
-        <div className="max-w-[1200px] mx-auto bg-white rounded-[32px] p-10 min-h-[720px] animate-pulse space-y-8">
+      <div className="min-h-screen bg-white w-full py-8 px-6 sm:px-10 lg:px-14">
+        <div className="max-w-[1400px] mx-auto animate-pulse space-y-8">
           <div className="h-10 bg-neutral-100 rounded-xl w-48" />
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
             <div className="space-y-4">
@@ -145,8 +146,8 @@ export function HomePage() {
 
   if (error || !data) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-[#7c3aed] via-[#c026d3] to-[#f58a4f] flex items-center justify-center p-6">
-        <div className="max-w-md w-full bg-white rounded-[28px] p-8 text-center shadow-2xl space-y-4">
+      <div className="min-h-screen bg-white w-full flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-white border border-neutral-200 rounded-[24px] p-8 text-center shadow-sm space-y-4">
           <AlertCircle className="w-10 h-10 text-red-500 mx-auto" />
           <h1 className="font-display text-xl font-bold text-neutral-950">
             Unable to load Thard Studio
@@ -169,6 +170,7 @@ export function HomePage() {
     heroSettings,
     offerSettings,
     apps,
+    upcomingApps = [],
     howWeWork,
     services,
     faq,
@@ -180,47 +182,67 @@ export function HomePage() {
   const featuredApps = apps.filter((a) => a.featuredInHero);
 
   return (
-    <SiteShell siteSettings={siteSettings} customPages={customPages} heroBgHeader>
+    <SiteShell
+      siteSettings={siteSettings}
+      customPages={customPages}
+      apps={apps}
+      heroBgHeader={siteSettings.heroVisible !== false}
+    >
       {/* 1. Hero Section */}
-      <HeroSection hero={heroSettings} featuredApps={featuredApps.length ? featuredApps : apps} />
+      {siteSettings.heroVisible !== false && (
+        <HeroSection hero={heroSettings} featuredApps={featuredApps.length ? featuredApps : apps} />
+      )}
 
       {/* 2. Offer Bar */}
-      <OfferBar offer={offerSettings} />
+      {siteSettings.offerBarVisible !== false && <OfferBar offer={offerSettings} />}
 
       {/* 3. App / Partner Logo Strip */}
-      <section aria-label="Our application suite" className="bg-white px-6 sm:px-10 py-8 border-b border-neutral-100">
-        <div className="flex flex-wrap items-center justify-center gap-x-10 gap-y-5">
-          {apps.map((app) => (
-            <a
-              key={app.id}
-              href="#apps"
-              className="inline-flex items-center gap-2.5 grayscale opacity-65 hover:grayscale-0 hover:opacity-100 transition-all"
-            >
-              {app.iconUrl ? (
-                <img
-                  src={app.iconUrl}
-                  alt={app.name}
-                  referrerPolicy="no-referrer"
-                  className="w-8 h-8 rounded-lg object-cover shrink-0"
-                />
-              ) : (
-                <span className="w-8 h-8 rounded-lg bg-neutral-900 text-white inline-flex items-center justify-center">
-                  <DynamicIcon name={app.iconKey} className="w-4 h-4" />
-                </span>
-              )}
-              <span className="font-display text-sm font-bold tracking-tight text-neutral-900">
-                {app.name}
-              </span>
-            </a>
-          ))}
-        </div>
-      </section>
+      {siteSettings.logoStripVisible !== false && apps.length > 0 && (
+        <section aria-label="Our application suite" className="w-full bg-white py-8 border-b border-neutral-100">
+          <div className="max-w-[1400px] mx-auto px-6 sm:px-10 lg:px-14 flex flex-wrap items-center justify-center gap-x-10 gap-y-5">
+            {apps.map((app) => (
+              <a
+                key={app.id}
+                href={siteSettings.appsVisible !== false ? '#apps' : '#upcoming'}
+                className="inline-flex items-center gap-2.5 grayscale opacity-65 hover:grayscale-0 hover:opacity-100 transition-all"
+              >
+                {app.iconUrl ? (
+                  <img
+                    src={app.iconUrl}
+                    alt={app.name || app.slug}
+                    referrerPolicy="no-referrer"
+                    className="w-8 h-8 rounded-lg object-cover shrink-0"
+                  />
+                ) : (
+                  <span className="w-8 h-8 rounded-lg bg-neutral-900 text-white inline-flex items-center justify-center">
+                    <DynamicIcon name={app.iconKey} className="w-4 h-4" />
+                  </span>
+                )}
+                {app.name && !app.iconOnly && (
+                  <span className="font-display text-sm font-bold tracking-tight text-neutral-900">
+                    {app.name}
+                  </span>
+                )}
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
 
-      {/* 4. Our Apps (1-column vertical scroll: 3 on desktop, 1 on mobile, 5s auto-scroll) */}
-      <AppsShowcaseSection apps={apps} brandName={siteSettings.brandName} />
+      {/* 4. Our Apps (Horizontal scroll: 2 on desktop, 1 on mobile, 5s auto-scroll) */}
+      {siteSettings.appsVisible !== false && apps.length > 0 && (
+        <AppsShowcaseSection apps={apps} brandName={siteSettings.brandName} />
+      )}
 
-      {/* 5. How We Work */}
-      <section id="how-we-work" className="px-6 sm:px-10 py-16 sm:py-20 bg-[#fff9f6] border-y border-neutral-100">
+      {/* 5. Upcoming Apps / Closed Testing */}
+      {siteSettings.upcomingAppsVisible !== false && upcomingApps.length > 0 && (
+        <UpcomingAppsSection upcomingApps={upcomingApps} brandName={siteSettings.brandName} />
+      )}
+
+      {/* 6. How We Work */}
+      {siteSettings.howWeWorkVisible !== false && howWeWork.length > 0 && (
+        <section id="how-we-work" className="w-full py-16 sm:py-20 bg-[#fff9f6] border-y border-neutral-100">
+        <div className="max-w-[1400px] mx-auto px-6 sm:px-10 lg:px-14">
         <div className="max-w-2xl mb-12">
           <p className="text-xs font-semibold tracking-wide text-[#f58a4f] mb-2">
             Our Process
@@ -255,10 +277,14 @@ export function HomePage() {
             </div>
           ))}
         </div>
+        </div>
       </section>
+      )}
 
-      {/* 6. Services */}
-      <section id="services" className="px-6 sm:px-10 py-16 sm:py-20 bg-white">
+      {/* 7. Services */}
+      {siteSettings.servicesVisible !== false && services.length > 0 && (
+      <section id="services" className="w-full py-16 sm:py-20 bg-white">
+        <div className="max-w-[1400px] mx-auto px-6 sm:px-10 lg:px-14">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
           <div className="lg:col-span-5 lg:sticky lg:top-8">
             <p className="text-xs font-semibold tracking-wide text-[#7c3aed] mb-2">
@@ -305,11 +331,14 @@ export function HomePage() {
             ))}
           </div>
         </div>
+        </div>
       </section>
+      )}
 
-      {/* 7. Pricing (toggleable from Admin) */}
+      {/* 8. Pricing (toggleable from Admin) */}
       {siteSettings.pricingVisible && pricingPlans.length > 0 && (
-        <section id="pricing" className="px-6 sm:px-10 py-16 sm:py-20 bg-neutral-50/70 border-y border-neutral-100">
+        <section id="pricing" className="w-full py-16 sm:py-20 bg-neutral-50/70 border-y border-neutral-100">
+          <div className="max-w-[1400px] mx-auto px-6 sm:px-10 lg:px-14">
           <div className="text-center max-w-2xl mx-auto mb-12">
             <p className="text-xs font-semibold tracking-wide text-[#7c3aed] mb-2">
               Transparent Packages
@@ -392,11 +421,14 @@ export function HomePage() {
               </div>
             ))}
           </div>
+          </div>
         </section>
       )}
 
-      {/* 8. FAQ Accordion */}
-      <section id="faq" className="px-6 sm:px-10 py-16 sm:py-20 bg-white">
+      {/* 9. FAQ Accordion */}
+      {siteSettings.faqVisible !== false && faq.length > 0 && (
+      <section id="faq" className="w-full py-16 sm:py-20 bg-white">
+        <div className="max-w-[1400px] mx-auto px-6 sm:px-10 lg:px-14">
         <div className="max-w-3xl mx-auto">
           <div className="text-center mb-10">
             <p className="text-xs font-semibold tracking-wide text-[#7c3aed] mb-2">
@@ -440,10 +472,14 @@ export function HomePage() {
             })}
           </div>
         </div>
+        </div>
       </section>
+      )}
 
-      {/* 9. Latest Blog Posts */}
-      <section id="blog" className="px-6 sm:px-10 py-16 sm:py-20 bg-[#fff9f6] border-t border-neutral-100">
+      {/* 10. Latest Blog Posts */}
+      {siteSettings.blogVisible !== false && latestPosts.length > 0 && (
+      <section id="blog" className="w-full py-16 sm:py-20 bg-[#fff9f6] border-t border-neutral-100">
+        <div className="max-w-[1400px] mx-auto px-6 sm:px-10 lg:px-14">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
           <div>
             <p className="text-xs font-semibold tracking-wide text-[#f58a4f] mb-2">
@@ -493,10 +529,14 @@ export function HomePage() {
             </Link>
           ))}
         </div>
+        </div>
       </section>
+      )}
 
-      {/* 10. Contact Form */}
-      <section id="contact" className="px-6 sm:px-10 py-16 sm:py-20 bg-white border-t border-neutral-100">
+      {/* 11. Contact Form */}
+      {siteSettings.contactVisible !== false && (
+      <section id="contact" className="w-full py-16 sm:py-20 bg-white border-t border-neutral-100">
+        <div className="max-w-[1400px] mx-auto px-6 sm:px-10 lg:px-14">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
           <div className="lg:col-span-5 space-y-4">
             <p className="text-xs font-semibold tracking-wide text-[#7c3aed]">
@@ -608,7 +648,9 @@ export function HomePage() {
             </button>
           </form>
         </div>
+        </div>
       </section>
+      )}
     </SiteShell>
   );
 }

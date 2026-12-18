@@ -18,6 +18,7 @@ import {
   sectionsItems,
   siteSettings,
   siteVisits,
+  upcomingApps,
   users,
 } from './src/db/schema.ts';
 import { ensureSeeded } from './src/db/seed.ts';
@@ -133,9 +134,14 @@ app.get('/sitemap.xml', async (req, res) => {
       ];
     });
 
+    const [siteRow] = await db.select({ privacyPolicyJson: siteSettings.privacyPolicyJson }).from(siteSettings).limit(1);
     const urls = [
       `<url><loc>${origin}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>`,
+      `<url><loc>${origin}/apps</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>`,
       `<url><loc>${origin}/blog</loc><changefreq>daily</changefreq><priority>0.8</priority></url>`,
+      ...(siteRow?.privacyPolicyJson?.enabled !== false
+        ? [`<url><loc>${origin}/privacy-policy</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>`]
+        : []),
       ...pages.map(
         (pg) =>
           `<url><loc>${origin}/${encodeURIComponent(pg.slug)}</loc><lastmod>${pg.updatedAt.toISOString()}</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>`,
@@ -163,6 +169,7 @@ app.get('/api/public/site', async (_req, res) => {
       [hero],
       [offer],
       appRows,
+      upcomingAppRows,
       sectionRows,
       planRows,
       pageRows,
@@ -171,7 +178,16 @@ app.get('/api/public/site', async (_req, res) => {
       db.select().from(siteSettings).limit(1),
       db.select().from(heroSettings).limit(1),
       db.select().from(offerSettings).limit(1),
-      db.select().from(apps).orderBy(asc(apps.sortOrder), asc(apps.id)),
+      db
+        .select()
+        .from(apps)
+        .where(eq(apps.visible, true))
+        .orderBy(asc(apps.sortOrder), asc(apps.id)),
+      db
+        .select()
+        .from(upcomingApps)
+        .where(eq(upcomingApps.visible, true))
+        .orderBy(asc(upcomingApps.sortOrder), asc(upcomingApps.id)),
       db.select().from(sectionsItems).orderBy(asc(sectionsItems.sortOrder), asc(sectionsItems.id)),
       db.select().from(pricingPlans).orderBy(asc(pricingPlans.sortOrder), asc(pricingPlans.id)),
       db
@@ -192,6 +208,7 @@ app.get('/api/public/site', async (_req, res) => {
       heroSettings: hero,
       offerSettings: offer,
       apps: appRows,
+      upcomingApps: upcomingAppRows,
       howWeWork: sectionRows.filter((s) => s.sectionType === 'how_we_work'),
       services: sectionRows.filter((s) => s.sectionType === 'services'),
       faq: sectionRows.filter((s) => s.sectionType === 'faq'),
@@ -566,6 +583,73 @@ app.get('/api/admin/dashboard', requireAuth, async (req: AuthRequest, res) => {
 });
 
 // ---------- SITE SETTINGS (ADMIN) ----------
+const siteVisibilitySchema = z.object({
+  heroVisible: z.boolean().optional(),
+  offerBarVisible: z.boolean().optional(),
+  logoStripVisible: z.boolean().optional(),
+  appsVisible: z.boolean().optional(),
+  upcomingAppsVisible: z.boolean().optional(),
+  howWeWorkVisible: z.boolean().optional(),
+  servicesVisible: z.boolean().optional(),
+  pricingVisible: z.boolean().optional(),
+  faqVisible: z.boolean().optional(),
+  blogVisible: z.boolean().optional(),
+  contactVisible: z.boolean().optional(),
+});
+
+const hexOrEmptySchema = z
+  .string()
+  .trim()
+  .refine((v) => v === '' || /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(v), {
+    message: 'Color must be a valid hex code like #ffffff or empty',
+  });
+
+const headerConfigSchema = z.object({
+  showLogo: z.boolean().default(true),
+  showBrandName: z.boolean().default(true),
+  sticky: z.boolean().default(false),
+  transparentOnHero: z.boolean().default(true),
+  backgroundColor: hexOrEmptySchema.default(''),
+  textColor: hexOrEmptySchema.default(''),
+  borderBottom: z.boolean().default(true),
+  topMargin: z.enum(['none', 'sm', 'md', 'lg']).default('md'),
+  paddingY: z.enum(['compact', 'normal', 'spacious']).default('normal'),
+  alignment: z.enum(['between', 'center', 'left']).default('between'),
+  showContactButton: z.boolean().default(true),
+  showCtaButton: z.boolean().default(false),
+  ctaLabel: z.string().trim().max(40).default('Get Started'),
+  ctaHref: safeUrlSchema.or(z.literal('')).default('#contact'),
+});
+
+const footerConfigSchema = z.object({
+  theme: z.enum(['light', 'warm', 'dark', 'custom']).default('light'),
+  backgroundColor: hexOrEmptySchema.default(''),
+  textColor: hexOrEmptySchema.default(''),
+  showBrandColumn: z.boolean().default(true),
+  showLogo: z.boolean().default(true),
+  showBrandName: z.boolean().default(true),
+  showDescription: z.boolean().default(true),
+  showSocialLinks: z.boolean().default(true),
+  columnsCount: z.union([z.literal(2), z.literal(3), z.literal(4)]).default(3),
+  paddingY: z.enum(['compact', 'normal', 'spacious']).default('normal'),
+  showTagline: z.boolean().default(true),
+  showCopyright: z.boolean().default(true),
+  copyrightText: z.string().trim().max(180).default(''),
+  showPrivacyLink: z.boolean().default(true),
+  privacyLinkLabel: z.string().trim().max(60).default('Privacy Policy'),
+  bottomNote: z.string().trim().max(180).default(''),
+});
+
+const privacyPolicySchema = z.object({
+  enabled: z.boolean().default(true),
+  title: z.string().trim().min(1).max(120),
+  subtitle: z.string().trim().max(300).default(''),
+  lastUpdated: z.string().trim().max(60).default(''),
+  content: z.string().trim().min(1).max(40000),
+  seoTitle: z.string().trim().max(140).default(''),
+  seoDescription: z.string().trim().max(260).default(''),
+});
+
 const siteSettingsSchema = z.object({
   brandName: z.string().trim().min(1).max(80),
   tagline: z.string().trim().min(1).max(140),
@@ -573,7 +657,17 @@ const siteSettingsSchema = z.object({
   logoUrl: safeUrlSchema.nullable(),
   seoTitle: z.string().trim().min(1).max(120),
   seoDescription: z.string().trim().min(1).max(260),
-  pricingVisible: z.boolean(),
+  heroVisible: z.boolean().default(true),
+  offerBarVisible: z.boolean().default(true),
+  logoStripVisible: z.boolean().default(true),
+  appsVisible: z.boolean().default(true),
+  upcomingAppsVisible: z.boolean().default(true),
+  howWeWorkVisible: z.boolean().default(true),
+  servicesVisible: z.boolean().default(true),
+  pricingVisible: z.boolean().default(true),
+  faqVisible: z.boolean().default(true),
+  blogVisible: z.boolean().default(true),
+  contactVisible: z.boolean().default(true),
   navLinksJson: z.array(z.object({ label: z.string().trim().min(1), href: safeUrlSchema })),
   footerLinksJson: z.array(
     z.object({
@@ -582,6 +676,22 @@ const siteSettingsSchema = z.object({
     }),
   ),
   socialLinksJson: z.array(z.object({ platform: z.string().trim().min(1), url: safeUrlSchema })),
+  headerConfigJson: headerConfigSchema.nullable().optional(),
+  footerConfigJson: footerConfigSchema.nullable().optional(),
+  privacyPolicyJson: privacyPolicySchema.nullable().optional(),
+});
+
+const headerFooterUpdateSchema = z.object({
+  navLinksJson: z.array(z.object({ label: z.string().trim().min(1), href: safeUrlSchema })),
+  footerLinksJson: z.array(
+    z.object({
+      title: z.string().trim().min(1),
+      links: z.array(z.object({ label: z.string().trim().min(1), href: safeUrlSchema })),
+    }),
+  ),
+  socialLinksJson: z.array(z.object({ platform: z.string().trim().min(1), url: safeUrlSchema })),
+  headerConfigJson: headerConfigSchema,
+  footerConfigJson: footerConfigSchema,
 });
 
 app.get('/api/admin/site', requireAuth, requireAdmin, async (_req, res) => {
@@ -607,6 +717,73 @@ app.put('/api/admin/site', requireAuth, requireAdmin, async (req, res) => {
   } catch (error) {
     console.error('Update site settings failed:', error);
     res.status(500).json({ error: 'Failed to update site settings' });
+  }
+});
+
+app.patch('/api/admin/site/header-footer', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    await ensureSeeded();
+    const parsed = headerFooterUpdateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: parsed.error.issues[0]?.message || 'Invalid header or footer configuration',
+      });
+      return;
+    }
+    const [existing] = await db.select().from(siteSettings).limit(1);
+    const [updated] = await db
+      .update(siteSettings)
+      .set({ ...parsed.data, updatedAt: new Date() })
+      .where(eq(siteSettings.id, existing.id))
+      .returning();
+    res.json(updated);
+  } catch (error) {
+    console.error('Update header/footer settings failed:', error);
+    res.status(500).json({ error: 'Failed to update header & footer settings' });
+  }
+});
+
+app.patch('/api/admin/site/privacy', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    await ensureSeeded();
+    const parsed = privacyPolicySchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: parsed.error.issues[0]?.message || 'Invalid privacy policy fields',
+      });
+      return;
+    }
+    const [existing] = await db.select().from(siteSettings).limit(1);
+    const [updated] = await db
+      .update(siteSettings)
+      .set({ privacyPolicyJson: parsed.data, updatedAt: new Date() })
+      .where(eq(siteSettings.id, existing.id))
+      .returning();
+    res.json(updated);
+  } catch (error) {
+    console.error('Update privacy policy failed:', error);
+    res.status(500).json({ error: 'Failed to update privacy policy' });
+  }
+});
+
+app.patch('/api/admin/site/visibility', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    await ensureSeeded();
+    const parsed = siteVisibilitySchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid visibility flags' });
+      return;
+    }
+    const [existing] = await db.select().from(siteSettings).limit(1);
+    const [updated] = await db
+      .update(siteSettings)
+      .set({ ...parsed.data, updatedAt: new Date() })
+      .where(eq(siteSettings.id, existing.id))
+      .returning();
+    res.json(updated);
+  } catch (error) {
+    console.error('Update section visibility failed:', error);
+    res.status(500).json({ error: 'Failed to update section visibility' });
   }
 });
 
@@ -729,6 +906,7 @@ const appItemSchema = z
     playStoreUrl: safeUrlSchema.default(''),
     downloadLinksJson: z.array(appDownloadLinkSchema).default([]),
     featuredInHero: z.boolean().default(true),
+    visible: z.boolean().default(true),
     sortOrder: z.number().int().default(0),
   })
   .superRefine((data, ctx) => {
@@ -801,6 +979,34 @@ app.put('/api/admin/apps/:id', requireAuth, requireAdmin, async (req, res) => {
   }
 });
 
+app.patch('/api/admin/apps/:id/visibility', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const id = parseIdParam(req.params['id']);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid app ID' });
+      return;
+    }
+    const parsed = z.object({ visible: z.boolean() }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid visibility value' });
+      return;
+    }
+    const [updated] = await db
+      .update(apps)
+      .set({ visible: parsed.data.visible })
+      .where(eq(apps.id, id))
+      .returning();
+    if (!updated) {
+      res.status(404).json({ error: 'App not found' });
+      return;
+    }
+    res.json(updated);
+  } catch (error) {
+    console.error('Toggle app visibility failed:', error);
+    res.status(500).json({ error: 'Failed to toggle app visibility' });
+  }
+});
+
 app.delete('/api/admin/apps/:id', requireAuth, requireAdmin, async (req, res) => {
   try {
     const id = parseIdParam(req.params['id']);
@@ -821,6 +1027,147 @@ app.post('/api/admin/apps/reorder', requireAuth, requireAdmin, async (req, res) 
     const ids = z.array(z.number().int()).parse(req.body?.ids);
     await Promise.all(
       ids.map((id, idx) => db.update(apps).set({ sortOrder: idx + 1 }).where(eq(apps.id, id))),
+    );
+    res.json({ ok: true });
+  } catch {
+    res.status(400).json({ error: 'Invalid reorder payload' });
+  }
+});
+
+// ---------- UPCOMING / CLOSED TESTING APPS (ADMIN) ----------
+const upcomingAppSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  slug: z.string().trim().min(1).max(80),
+  tagline: z.string().trim().max(300).default(''),
+  testingStage: z.string().trim().max(60).default('Closed Testing'),
+  platform: z.string().trim().max(60).default(''),
+  iconKey: z.string().trim().min(1).max(40).default('sparkles'),
+  iconUrl: safeUrlSchema.nullable().optional(),
+  accentColor: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, 'Use hex color like #7c3aed'),
+  targetRelease: z.string().trim().max(60).default('Coming Soon'),
+  spotsNote: z.string().trim().max(120).default(''),
+  ctaLabel: z.string().trim().max(60).default('Join Closed Test'),
+  ctaUrl: safeUrlSchema.default('#contact'),
+  googleGroupLabel: z.string().trim().max(60).default('1. Join Google Group'),
+  googleGroupUrl: safeUrlSchema.default(''),
+  playStoreLabel: z.string().trim().max(60).default('2. Get App on Play Store'),
+  playStoreUrl: safeUrlSchema.default(''),
+  popupNote: z.string().trim().max(300).default(''),
+  visible: z.boolean().default(true),
+  sortOrder: z.number().int().default(0),
+});
+
+app.get('/api/admin/upcoming-apps', requireAuth, requireAdmin, async (_req, res) => {
+  await ensureSeeded();
+  const rows = await db
+    .select()
+    .from(upcomingApps)
+    .orderBy(asc(upcomingApps.sortOrder), asc(upcomingApps.id));
+  res.json(rows);
+});
+
+app.post('/api/admin/upcoming-apps', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const parsed = upcomingAppSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid upcoming app data' });
+      return;
+    }
+    const [created] = await db
+      .insert(upcomingApps)
+      .values({
+        ...parsed.data,
+        iconUrl: parsed.data.iconUrl || null,
+      })
+      .returning();
+    res.status(201).json(created);
+  } catch (error) {
+    console.error('Create upcoming app failed:', error);
+    res.status(500).json({ error: 'Failed to create upcoming app (check if slug is unique)' });
+  }
+});
+
+app.put('/api/admin/upcoming-apps/:id', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const id = parseIdParam(req.params['id']);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid upcoming app ID' });
+      return;
+    }
+    const parsed = upcomingAppSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid upcoming app data' });
+      return;
+    }
+    const [updated] = await db
+      .update(upcomingApps)
+      .set({
+        ...parsed.data,
+        iconUrl: parsed.data.iconUrl || null,
+      })
+      .where(eq(upcomingApps.id, id))
+      .returning();
+    if (!updated) {
+      res.status(404).json({ error: 'Upcoming app not found' });
+      return;
+    }
+    res.json(updated);
+  } catch (error) {
+    console.error('Update upcoming app failed:', error);
+    res.status(500).json({ error: 'Failed to update upcoming app' });
+  }
+});
+
+app.patch('/api/admin/upcoming-apps/:id/visibility', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const id = parseIdParam(req.params['id']);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid upcoming app ID' });
+      return;
+    }
+    const parsed = z.object({ visible: z.boolean() }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid visibility value' });
+      return;
+    }
+    const [updated] = await db
+      .update(upcomingApps)
+      .set({ visible: parsed.data.visible })
+      .where(eq(upcomingApps.id, id))
+      .returning();
+    if (!updated) {
+      res.status(404).json({ error: 'Upcoming app not found' });
+      return;
+    }
+    res.json(updated);
+  } catch (error) {
+    console.error('Toggle upcoming app visibility failed:', error);
+    res.status(500).json({ error: 'Failed to toggle upcoming app visibility' });
+  }
+});
+
+app.delete('/api/admin/upcoming-apps/:id', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const id = parseIdParam(req.params['id']);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid upcoming app ID' });
+      return;
+    }
+    await db.delete(upcomingApps).where(eq(upcomingApps.id, id));
+    res.status(204).end();
+  } catch (error) {
+    console.error('Delete upcoming app failed:', error);
+    res.status(500).json({ error: 'Failed to delete upcoming app' });
+  }
+});
+
+app.post('/api/admin/upcoming-apps/reorder', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const ids = z.array(z.number().int()).parse(req.body?.ids);
+    await Promise.all(
+      ids.map((id, idx) =>
+        db.update(upcomingApps).set({ sortOrder: idx + 1 }).where(eq(upcomingApps.id, id)),
+      ),
     );
     res.json({ ok: true });
   } catch {

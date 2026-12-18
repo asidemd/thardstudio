@@ -12,7 +12,17 @@ import { useAuth } from '../../lib/authContext.tsx';
 import type { CustomPage } from '../../types/cms.ts';
 import { MediaPickerModal } from './MediaModule.tsx';
 
-const RESERVED_SLUGS = new Set(['blog', 'admin', 'api', 'uploads', 'sitemap.xml', 'robots.txt']);
+const RESERVED_SLUGS = new Set([
+  'apps',
+  'privacy',
+  'privacy-policy',
+  'blog',
+  'admin',
+  'api',
+  'uploads',
+  'sitemap.xml',
+  'robots.txt',
+]);
 
 export function PagesModule({
   onCreatePostForPage,

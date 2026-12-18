@@ -10,8 +10,14 @@ import {
   pricingPlans,
   sectionsItems,
   siteSettings,
+  upcomingApps,
   users,
 } from './schema.ts';
+import {
+  DEFAULT_FOOTER_CONFIG,
+  DEFAULT_HEADER_CONFIG,
+  DEFAULT_PRIVACY_POLICY,
+} from '../lib/siteDefaults.ts';
 
 let seedPromise: Promise<void> | null = null;
 
@@ -47,7 +53,7 @@ async function runSeed(): Promise<void> {
       ],
       footerLinksJson: [
         {
-          title: 'Products',
+          title: 'Apps',
           links: [
             { label: 'PulseDaily', href: '#apps' },
             { label: 'SpendWise', href: '#apps' },
@@ -69,6 +75,7 @@ async function runSeed(): Promise<void> {
           links: [
             { label: 'Contact us', href: '#contact' },
             { label: 'FAQ', href: '#faq' },
+            { label: 'Privacy Policy', href: '/privacy-policy' },
           ],
         },
       ],
@@ -79,7 +86,41 @@ async function runSeed(): Promise<void> {
         { platform: 'LinkedIn', url: 'https://linkedin.com/company/thardstudio' },
       ],
       pricingVisible: true,
+      headerConfigJson: DEFAULT_HEADER_CONFIG,
+      footerConfigJson: DEFAULT_FOOTER_CONFIG,
+      privacyPolicyJson: DEFAULT_PRIVACY_POLICY,
     });
+  } else {
+    const [existingSite] = await db.select().from(siteSettings).limit(1);
+    if (existingSite) {
+      const updates: Partial<typeof siteSettings.$inferInsert> = {};
+      if (!existingSite.headerConfigJson) updates.headerConfigJson = DEFAULT_HEADER_CONFIG;
+      if (!existingSite.footerConfigJson) updates.footerConfigJson = DEFAULT_FOOTER_CONFIG;
+      if (!existingSite.privacyPolicyJson) updates.privacyPolicyJson = DEFAULT_PRIVACY_POLICY;
+
+      const hasPrivacyInFooter = existingSite.footerLinksJson.some((g) =>
+        g.links.some((l) => l.href === '/privacy-policy' || l.href === '/privacy'),
+      );
+      if (!hasPrivacyInFooter && existingSite.footerLinksJson.length > 0) {
+        const nextCols = existingSite.footerLinksJson.map((col, idx) =>
+          idx === existingSite.footerLinksJson.length - 1
+            ? {
+                ...col,
+                links: [...col.links, { label: 'Privacy Policy', href: '/privacy-policy' }],
+              }
+            : col,
+        );
+        updates.footerLinksJson = nextCols;
+      }
+
+      if (Object.keys(updates).length > 0) {
+        const { eq } = await import('drizzle-orm');
+        await db
+          .update(siteSettings)
+          .set({ ...updates, updatedAt: new Date() })
+          .where(eq(siteSettings.id, existingSite.id));
+      }
+    }
   }
 
   const [{ value: heroCount }] = await db.select({ value: count() }).from(heroSettings);
@@ -185,6 +226,58 @@ async function runSeed(): Promise<void> {
         playStoreUrl: 'https://play.google.com',
         featuredInHero: true,
         sortOrder: 4,
+      },
+    ]);
+  }
+
+  const [{ value: upcomingCount }] = await db.select({ value: count() }).from(upcomingApps);
+  if (upcomingCount === 0) {
+    await db.insert(upcomingApps).values([
+      {
+        name: 'FocusLoop',
+        slug: 'focusloop',
+        tagline:
+          'Pomodoro timer and ambient noise blocks built for distraction-free study sessions.',
+        testingStage: 'Closed Testing',
+        platform: 'Android · Google Play',
+        iconKey: 'zap',
+        iconUrl: null,
+        accentColor: '#7c3aed',
+        targetRelease: 'Coming Q2',
+        spotsNote: '35 of 100 tester seats open',
+        ctaLabel: 'Join Closed Test',
+        ctaUrl: '#contact',
+        googleGroupLabel: '1. Join Google Group',
+        googleGroupUrl: 'https://groups.google.com',
+        playStoreLabel: '2. Open Play Store Link',
+        playStoreUrl: 'https://play.google.com/apps/testing',
+        popupNote:
+          'First join the Google Group using your Play Store email, then tap the Play Store link to opt in and download.',
+        visible: true,
+        sortOrder: 1,
+      },
+      {
+        name: 'DayBrief',
+        slug: 'daybrief',
+        tagline:
+          'A calm morning digest pairing your calendar events with three daily priorities.',
+        testingStage: 'Private Beta',
+        platform: 'Android · Google Play',
+        iconKey: 'calendar',
+        iconUrl: null,
+        accentColor: '#f58a4f',
+        targetRelease: 'Beta Wave 2',
+        spotsNote: 'Invite access via Google Group',
+        ctaLabel: 'Join Closed Test',
+        ctaUrl: '#contact',
+        googleGroupLabel: '1. Join Google Group',
+        googleGroupUrl: 'https://groups.google.com',
+        playStoreLabel: '2. Open Play Store Link',
+        playStoreUrl: 'https://play.google.com/apps/testing',
+        popupNote:
+          'Join the closed tester Google Group first, then use the Play Store link to become a tester and download.',
+        visible: true,
+        sortOrder: 2,
       },
     ]);
   }

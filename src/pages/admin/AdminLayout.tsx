@@ -5,6 +5,7 @@ import {
   ExternalLink,
   FileStack,
   FileText,
+  FlaskConical,
   Globe,
   Image,
   LayoutDashboard,
@@ -12,6 +13,9 @@ import {
   LogOut,
   Mail,
   Menu,
+  PanelTop,
+  ShieldCheck,
+  SlidersHorizontal,
   Smartphone,
   Sparkles,
   Users,
@@ -23,13 +27,17 @@ import { AdminLogin } from './AdminLogin.tsx';
 import { AdminOverview } from './AdminOverview.tsx';
 import { AppsModule } from './AppsModule.tsx';
 import { BlogModule } from './BlogModule.tsx';
+import { HeaderFooterModule } from './HeaderFooterModule.tsx';
 import { HeroAndOfferModule } from './HeroAndOfferModule.tsx';
 import { MediaModule } from './MediaModule.tsx';
 import { MessagesModule } from './MessagesModule.tsx';
 import { PagesModule } from './PagesModule.tsx';
+import { PrivacyPolicyModule } from './PrivacyPolicyModule.tsx';
 import { SectionsAndPricingModule } from './SectionsAndPricingModule.tsx';
 import { SiteSettingsModule } from './SiteSettingsModule.tsx';
+import { UpcomingAppsModule } from './UpcomingAppsModule.tsx';
 import { UsersModule } from './UsersModule.tsx';
+import { VisibilityModule } from './VisibilityModule.tsx';
 
 export function AdminLayout() {
   const { user, loading, logout } = useAuth();
@@ -51,9 +59,13 @@ export function AdminLayout() {
 
   const allNavItems = [
     { id: 'overview', label: 'Dashboard', icon: LayoutDashboard, adminOnly: false },
-    { id: 'site', label: 'Site Settings', icon: Globe, adminOnly: true },
+    { id: 'visibility', label: 'Feature Toggles', icon: SlidersHorizontal, adminOnly: true },
+    { id: 'header-footer', label: 'Header & Footer', icon: PanelTop, adminOnly: true },
+    { id: 'privacy', label: 'Privacy Policy', icon: ShieldCheck, adminOnly: true },
+    { id: 'site', label: 'Brand & SEO', icon: Globe, adminOnly: true },
     { id: 'hero', label: 'Hero & Offer Bar', icon: Sparkles, adminOnly: true },
     { id: 'apps', label: 'Apps Manager', icon: Smartphone, adminOnly: true },
+    { id: 'upcoming', label: 'Upcoming / Testing', icon: FlaskConical, adminOnly: true },
     { id: 'sections', label: 'Sections & FAQ', icon: Layers, adminOnly: true },
     { id: 'pricing', label: 'Pricing Plans', icon: CreditCard, adminOnly: true },
     { id: 'pages', label: 'Pages', icon: FileStack, adminOnly: true },
@@ -73,12 +85,20 @@ export function AdminLayout() {
     switch (currentItem.id) {
       case 'overview':
         return <AdminOverview onNavigate={setActiveTab} />;
+      case 'visibility':
+        return <VisibilityModule />;
+      case 'header-footer':
+        return <HeaderFooterModule />;
+      case 'privacy':
+        return <PrivacyPolicyModule />;
       case 'site':
         return <SiteSettingsModule />;
       case 'hero':
         return <HeroAndOfferModule />;
       case 'apps':
         return <AppsModule />;
+      case 'upcoming':
+        return <UpcomingAppsModule />;
       case 'sections':
         return <SectionsAndPricingModule mode="sections" />;
       case 'pricing':

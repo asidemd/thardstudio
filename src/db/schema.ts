@@ -41,6 +41,52 @@ export interface AppDownloadLink {
   iconOnly?: boolean;
 }
 
+export interface HeaderConfig {
+  showLogo: boolean;
+  showBrandName: boolean;
+  sticky: boolean;
+  transparentOnHero: boolean;
+  backgroundColor: string;
+  textColor: string;
+  borderBottom: boolean;
+  topMargin: 'none' | 'sm' | 'md' | 'lg';
+  paddingY: 'compact' | 'normal' | 'spacious';
+  alignment: 'between' | 'center' | 'left';
+  showContactButton: boolean;
+  showCtaButton: boolean;
+  ctaLabel: string;
+  ctaHref: string;
+}
+
+export interface FooterConfig {
+  theme: 'light' | 'warm' | 'dark' | 'custom';
+  backgroundColor: string;
+  textColor: string;
+  showBrandColumn: boolean;
+  showLogo: boolean;
+  showBrandName: boolean;
+  showDescription: boolean;
+  showSocialLinks: boolean;
+  columnsCount: 2 | 3 | 4;
+  paddingY: 'compact' | 'normal' | 'spacious';
+  showTagline: boolean;
+  showCopyright: boolean;
+  copyrightText: string;
+  showPrivacyLink: boolean;
+  privacyLinkLabel: string;
+  bottomNote: string;
+}
+
+export interface PrivacyPolicyConfig {
+  enabled: boolean;
+  title: string;
+  subtitle: string;
+  lastUpdated: string;
+  content: string;
+  seoTitle: string;
+  seoDescription: string;
+}
+
 export const users = pgTable('users', {
   id: serial('id').primaryKey(),
   uid: text('uid').unique(),
@@ -64,7 +110,20 @@ export const siteSettings = pgTable('site_settings', {
   navLinksJson: jsonb('nav_links_json').$type<NavLinkItem[]>().notNull(),
   footerLinksJson: jsonb('footer_links_json').$type<FooterLinkGroup[]>().notNull(),
   socialLinksJson: jsonb('social_links_json').$type<SocialLinkItem[]>().notNull(),
+  heroVisible: boolean('hero_visible').default(true).notNull(),
+  offerBarVisible: boolean('offer_bar_visible').default(true).notNull(),
+  logoStripVisible: boolean('logo_strip_visible').default(true).notNull(),
+  appsVisible: boolean('apps_visible').default(true).notNull(),
+  upcomingAppsVisible: boolean('upcoming_apps_visible').default(true).notNull(),
+  howWeWorkVisible: boolean('how_we_work_visible').default(true).notNull(),
+  servicesVisible: boolean('services_visible').default(true).notNull(),
   pricingVisible: boolean('pricing_visible').default(true).notNull(),
+  faqVisible: boolean('faq_visible').default(true).notNull(),
+  blogVisible: boolean('blog_visible').default(true).notNull(),
+  contactVisible: boolean('contact_visible').default(true).notNull(),
+  headerConfigJson: jsonb('header_config_json').$type<HeaderConfig>(),
+  footerConfigJson: jsonb('footer_config_json').$type<FooterConfig>(),
+  privacyPolicyJson: jsonb('privacy_policy_json').$type<PrivacyPolicyConfig>(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
 
@@ -115,6 +174,31 @@ export const apps = pgTable('apps', {
   playStoreUrl: text('play_store_url').default('').notNull(),
   downloadLinksJson: jsonb('download_links_json').$type<AppDownloadLink[]>().default([]).notNull(),
   featuredInHero: boolean('featured_in_hero').default(true).notNull(),
+  visible: boolean('visible').default(true).notNull(),
+  sortOrder: integer('sort_order').default(0).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const upcomingApps = pgTable('upcoming_apps', {
+  id: serial('id').primaryKey(),
+  name: text('name').notNull(),
+  slug: text('slug').notNull().unique(),
+  tagline: text('tagline').default('').notNull(),
+  testingStage: text('testing_stage').default('Closed Testing').notNull(),
+  platform: text('platform').default('Android · Google Play').notNull(),
+  iconKey: text('icon_key').default('sparkles').notNull(),
+  iconUrl: text('icon_url'),
+  accentColor: text('accent_color').default('#7c3aed').notNull(),
+  targetRelease: text('target_release').default('Coming Soon').notNull(),
+  spotsNote: text('spots_note').default('').notNull(),
+  ctaLabel: text('cta_label').default('Join Closed Test').notNull(),
+  ctaUrl: text('cta_url').default('#contact').notNull(),
+  googleGroupLabel: text('google_group_label').default('1. Join Google Group').notNull(),
+  googleGroupUrl: text('google_group_url').default('').notNull(),
+  playStoreLabel: text('play_store_label').default('2. Get App on Play Store').notNull(),
+  playStoreUrl: text('play_store_url').default('').notNull(),
+  popupNote: text('popup_note').default('').notNull(),
+  visible: boolean('visible').default(true).notNull(),
   sortOrder: integer('sort_order').default(0).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
