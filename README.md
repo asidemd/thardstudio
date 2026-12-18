@@ -1,11 +1,35 @@
-<div align="center">
+# Thard Studio — Marketing Website & Custom CMS
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+Full-stack marketing website and admin console for **Thard Studio** built with React, TypeScript, Tailwind CSS, Express, Drizzle ORM, Cloud SQL (PostgreSQL), and Firebase Auth.
 
-  <h1>Built with AI Studio</h2>
+## Environment Variables
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+Configure these variables in your environment (see `.env.example`):
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+- `SQL_HOST` — PostgreSQL host or Cloud SQL Unix socket path
+- `SQL_USER` — PostgreSQL runtime user
+- `SQL_PASSWORD` — PostgreSQL runtime password
+- `SQL_DB_NAME` — PostgreSQL database name
+- `SQL_ADMIN_USER` / `SQL_ADMIN_PASSWORD` — Admin credentials used by `drizzle-kit` for schema migrations
+- `ADMIN_PASSCODE` *(optional)* — Server-side passcode override for `/admin` login
+- `APP_URL` — Public application origin used for `/sitemap.xml` and `/robots.txt`
 
-</div>
+## Database Migration & Seed Data
+
+1. Push the Drizzle schema to PostgreSQL:
+   ```bash
+   npx drizzle-kit push --config=src/db/drizzle.config.ts --force
+   ```
+2. Initial Thard Studio content (site settings, hero, offer bar, 4 apps, how we work, services, FAQ, pricing plans, 4 blog posts, media assets, and sample messages) seeds automatically and idempotently on first request.
+
+## Creating the First Admin User
+
+1. Visit `/admin`.
+2. If no password-based admin exists yet and `ADMIN_PASSCODE` is unset, an inline **First-run Admin Setup** form appears to claim your initial admin email and password (hashed with `scrypt`).
+3. Alternatively, sign in with Google using the workspace owner account or any admin/editor user added under **Users & Roles**.
+
+## Running & Deploying
+
+- **Development**: `npm run dev` (Express + Vite middleware on port 3000)
+- **Production Build**: `npm run build`
+- **Production Start**: `npm run start`
