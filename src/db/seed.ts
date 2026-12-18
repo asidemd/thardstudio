@@ -69,7 +69,6 @@ async function runSeed(): Promise<void> {
           links: [
             { label: 'Contact us', href: '#contact' },
             { label: 'FAQ', href: '#faq' },
-            { label: 'Admin Portal', href: '/admin' },
           ],
         },
       ],

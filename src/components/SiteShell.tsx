@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Mail, Menu, User, X, Globe, Github, Linkedin, Instagram } from 'lucide-react';
+import { Mail, Menu, X, Globe, Github, Linkedin, Instagram } from 'lucide-react';
 import type { SiteSettings } from '../types/cms.ts';
 import { ThardLogoMark } from './Icons.tsx';
 
@@ -115,14 +115,6 @@ export function SiteShell({
               >
                 <Mail className="w-4 h-4" />
               </a>
-              <Link
-                to="/admin"
-                aria-label="Admin Portal"
-                title="Admin Portal"
-                className="w-10 h-10 rounded-full bg-white border border-neutral-200/90 text-neutral-800 inline-flex items-center justify-center hover:border-neutral-300 hover:bg-neutral-50 transition-colors shadow-xs"
-              >
-                <User className="w-4 h-4" />
-              </Link>
               <button
                 type="button"
                 onClick={() => setMobileOpen((v) => !v)}
@@ -208,26 +200,28 @@ export function SiteShell({
                     {group.title}
                   </h3>
                   <ul className="space-y-2.5 text-sm text-neutral-600">
-                    {group.links.map((link) => (
-                      <li key={link.label}>
-                        {link.href.startsWith('/') ? (
-                          <Link
-                            to={link.href}
-                            className="hover:text-neutral-950 transition-colors"
-                          >
-                            {link.label}
-                          </Link>
-                        ) : (
-                          <a
-                            href={link.href}
-                            onClick={(e) => handleNavClick(e, link.href)}
-                            className="hover:text-neutral-950 transition-colors"
-                          >
-                            {link.label}
-                          </a>
-                        )}
-                      </li>
-                    ))}
+                    {group.links
+                      .filter((link) => link.href !== '/admin')
+                      .map((link) => (
+                        <li key={link.label}>
+                          {link.href.startsWith('/') ? (
+                            <Link
+                              to={link.href}
+                              className="hover:text-neutral-950 transition-colors"
+                            >
+                              {link.label}
+                            </Link>
+                          ) : (
+                            <a
+                              href={link.href}
+                              onClick={(e) => handleNavClick(e, link.href)}
+                              className="hover:text-neutral-950 transition-colors"
+                            >
+                              {link.label}
+                            </a>
+                          )}
+                        </li>
+                      ))}
                   </ul>
                 </div>
               ))}

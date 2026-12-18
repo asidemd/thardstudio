@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import dotenv from 'dotenv';
 import express from 'express';
-import { and, asc, count, desc, eq, isNotNull, lte, ne, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, lte, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from './src/db/index.ts';
 import {
@@ -24,6 +24,7 @@ import {
   escapeCsvCell,
   hashPassword,
   isSafeUrl,
+  safeEqual,
   signSessionToken,
   verifyPassword,
 } from './src/lib/security.ts';
@@ -268,119 +269,68 @@ app.post('/api/public/visit', async (req, res) => {
 });
 
 // ---------- AUTH ROUTES ----------
-app.get('/api/auth/bootstrap-status', async (_req, res) => {
-  try {
-    await ensureSeeded();
-    const hasPasscodeOverride = Boolean(process.env['ADMIN_PASSCODE']?.trim());
-    const [{ value: passwordAdmins }] = await db
-      .select({ value: count() })
-      .from(users)
-      .where(and(eq(users.role, 'admin'), isNotNull(users.passwordHash)));
-
-    res.json({
-      needsSetup: !hasPasscodeOverride && passwordAdmins === 0,
-      hasPasscodeOverride,
-    });
-  } catch (error) {
-    console.error('Bootstrap status failed:', error);
-    res.status(500).json({ error: 'Failed to check admin setup status' });
-  }
-});
-
-const setupSchema = z.object({
-  name: z.string().trim().min(2).max(100),
-  email: z.string().trim().email().max(160),
-  password: z.string().min(8, 'Password must be at least 8 characters').max(128),
-});
-
-app.post('/api/auth/setup', async (req, res) => {
-  try {
-    await ensureSeeded();
-    if (process.env['ADMIN_PASSCODE']?.trim()) {
-      res.status(403).json({ error: 'Setup is disabled when ADMIN_PASSCODE is configured.' });
-      return;
-    }
-
-    const [{ value: passwordAdmins }] = await db
-      .select({ value: count() })
-      .from(users)
-      .where(and(eq(users.role, 'admin'), isNotNull(users.passwordHash)));
-
-    if (passwordAdmins > 0) {
-      res.status(409).json({ error: 'Initial admin password has already been claimed.' });
-      return;
-    }
-
-    const parsed = setupSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid input' });
-      return;
-    }
-
-    const email = parsed.data.email.toLowerCase();
-    const passwordHash = hashPassword(parsed.data.password);
-
-    const [adminUser] = await db
-      .insert(users)
-      .values({
-        name: parsed.data.name,
-        email,
-        passwordHash,
-        role: 'admin',
-      })
-      .onConflictDoUpdate({
-        target: users.email,
-        set: {
-          name: parsed.data.name,
-          passwordHash,
-          role: 'admin',
-          updatedAt: new Date(),
-        },
-      })
-      .returning({
-        id: users.id,
-        name: users.name,
-        email: users.email,
-        role: users.role,
-      });
-
-    const role = adminUser.role === 'admin' ? 'admin' : 'editor';
-    const token = signSessionToken({ userId: adminUser.id, email: adminUser.email, role });
-    res.json({ token, user: { ...adminUser, role } });
-  } catch (error) {
-    console.error('Admin setup failed:', error);
-    res.status(500).json({ error: 'Unable to complete admin setup.' });
-  }
-});
-
 const loginSchema = z.object({
-  email: z.string().trim().email(),
-  password: z.string().min(1),
+  name: z.string().trim().min(1, 'Admin name is required').max(160).optional(),
+  identifier: z.string().trim().min(1).max(160).optional(),
+  password: z.string().min(1, 'Password is required'),
+  securityKey: z.string().min(1, 'Security key is required'),
 });
 
 app.post('/api/auth/login', async (req, res) => {
   try {
     await ensureSeeded();
     const parsed = loginSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: 'Please enter a valid email and password.' });
+    const rawName = parsed.success
+      ? (parsed.data.name || parsed.data.identifier || '').trim()
+      : '';
+
+    if (!parsed.success || !rawName) {
+      res.status(400).json({ error: 'Please enter admin name, password, and security key.' });
       return;
     }
 
-    const email = parsed.data.email.toLowerCase();
-    const envPasscode = process.env['ADMIN_PASSCODE']?.trim();
+    const expectedSecurityKey = process.env['ADMIN_SECURITY_KEY']?.trim();
+    if (!expectedSecurityKey) {
+      res.status(503).json({
+        error: 'Admin login requires ADMIN_SECURITY_KEY to be configured in server environment variables.',
+      });
+      return;
+    }
 
-    if (envPasscode && parsed.data.password === envPasscode) {
-      const [user] = await db
+    if (!safeEqual(parsed.data.securityKey.trim(), expectedSecurityKey)) {
+      res.status(401).json({ error: 'Invalid admin credentials or security key.' });
+      return;
+    }
+
+    const lowerId = rawName.toLowerCase();
+    const envAdminName = process.env['ADMIN_NAME']?.trim();
+    const envAdminPassword = process.env['ADMIN_PASSWORD']?.trim();
+
+    if (
+      envAdminName &&
+      envAdminPassword &&
+      safeEqual(lowerId, envAdminName.toLowerCase()) &&
+      safeEqual(parsed.data.password, envAdminPassword)
+    ) {
+      const slugName = envAdminName.toLowerCase().replace(/[^a-z0-9]+/g, '') || 'admin';
+      const adminEmail = envAdminName.includes('@')
+        ? envAdminName.toLowerCase()
+        : `${slugName}@thardstudio.com`;
+
+      const [adminUser] = await db
         .insert(users)
         .values({
-          name: email.split('@')[0] || 'Studio Admin',
-          email,
+          name: envAdminName,
+          email: adminEmail,
           role: 'admin',
         })
         .onConflictDoUpdate({
           target: users.email,
-          set: { updatedAt: new Date() },
+          set: {
+            name: envAdminName,
+            role: 'admin',
+            updatedAt: new Date(),
+          },
         })
         .returning({
           id: users.id,
@@ -389,15 +339,28 @@ app.post('/api/auth/login', async (req, res) => {
           role: users.role,
         });
 
-      const role = user.role === 'admin' ? 'admin' : 'editor';
-      const token = signSessionToken({ userId: user.id, email: user.email, role });
-      res.json({ token, user: { ...user, role } });
+      const token = signSessionToken({
+        userId: adminUser.id,
+        email: adminUser.email,
+        role: 'admin',
+      });
+      res.json({ token, user: { ...adminUser, role: 'admin' } });
       return;
     }
 
-    const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
+    const [user] = await db
+      .select()
+      .from(users)
+      .where(
+        or(
+          sql`lower(${users.name}) = ${lowerId}`,
+          sql`lower(${users.email}) = ${lowerId}`,
+        ),
+      )
+      .limit(1);
+
     if (!user || !user.passwordHash || !verifyPassword(parsed.data.password, user.passwordHash)) {
-      res.status(401).json({ error: 'Invalid email or password.' });
+      res.status(401).json({ error: 'Invalid admin credentials or security key.' });
       return;
     }
 

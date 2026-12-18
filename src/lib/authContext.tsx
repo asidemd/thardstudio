@@ -7,8 +7,7 @@ interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
   authMode: 'memory' | 'firebase' | null;
-  loginWithPassword: (email: string, password: string) => Promise<void>;
-  setupFirstAdmin: (name: string, email: string, password: string) => Promise<void>;
+  loginWithPassword: (name: string, password: string, securityKey: string) => Promise<void>;
   loginWithGoogleAccount: () => Promise<void>;
   logout: () => Promise<void>;
   authFetch: (input: string, init?: RequestInit) => Promise<Response>;
@@ -49,35 +48,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const loginWithPassword = useCallback(async (email: string, password: string) => {
-    const res = await fetch('/api/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.error || 'Sign in failed');
-    }
-    setMemoryToken(data.token);
-    setUser(data.user);
-    setAuthMode('memory');
-  }, []);
-
-  const setupFirstAdmin = useCallback(async (name: string, email: string, password: string) => {
-    const res = await fetch('/api/auth/setup', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, email, password }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.error || 'Setup failed');
-    }
-    setMemoryToken(data.token);
-    setUser(data.user);
-    setAuthMode('memory');
-  }, []);
+  const loginWithPassword = useCallback(
+    async (name: string, password: string, securityKey: string) => {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, password, securityKey }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Sign in failed');
+      }
+      setMemoryToken(data.token);
+      setUser(data.user);
+      setAuthMode('memory');
+    },
+    [],
+  );
 
   const loginWithGoogleAccount = useCallback(async () => {
     const cred = await signInWithGoogle();
@@ -130,7 +117,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loading,
         authMode,
         loginWithPassword,
-        setupFirstAdmin,
         loginWithGoogleAccount,
         logout,
         authFetch,
