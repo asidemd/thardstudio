@@ -63,6 +63,13 @@ export interface OfferSettings {
   endsAt: string | null;
 }
 
+export interface AppDownloadLink {
+  label: string;
+  url: string;
+  iconKey: string;
+  iconOnly?: boolean;
+}
+
 export interface AppItem {
   id: number;
   name: string;
@@ -71,10 +78,12 @@ export interface AppItem {
   shortDescription: string;
   iconKey: string;
   iconUrl: string | null;
+  iconOnly?: boolean;
   accentColor: string;
   screenshotsJson: string[];
   appStoreUrl: string;
   playStoreUrl: string;
+  downloadLinksJson?: AppDownloadLink[];
   featuredInHero: boolean;
   sortOrder: number;
 }
@@ -103,8 +112,25 @@ export interface PricingPlan {
   sortOrder: number;
 }
 
+export interface CustomPage {
+  id: number;
+  title: string;
+  slug: string;
+  subtitle: string;
+  body: string;
+  coverImage: string | null;
+  showInNav: boolean;
+  status: 'draft' | 'published';
+  seoTitle: string;
+  seoDescription: string;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface BlogPost {
   id: number;
+  pageId: number | null;
   title: string;
   slug: string;
   category: string;
@@ -160,6 +186,7 @@ export interface PublicSiteData {
   services: SectionItem[];
   faq: SectionItem[];
   pricingPlans: PricingPlan[];
+  customPages: CustomPage[];
   latestPosts: BlogPost[];
 }
 

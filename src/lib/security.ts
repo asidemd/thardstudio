@@ -79,7 +79,7 @@ export function isSafeUrl(url: string): boolean {
   if (!url) return true;
   const trimmed = url.trim();
   if (
-    trimmed.startsWith('/') ||
+    (trimmed.startsWith('/') && !trimmed.startsWith('//')) ||
     trimmed.startsWith('#') ||
     trimmed.startsWith('mailto:')
   ) {

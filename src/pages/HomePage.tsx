@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import {
   ArrowRight,
   Check,
@@ -9,8 +9,9 @@ import {
   CheckCircle2,
   AlertCircle,
 } from 'lucide-react';
+import { AppsShowcaseSection } from '../components/AppsShowcaseSection.tsx';
 import { HeroSection } from '../components/HeroSection.tsx';
-import { AppleIcon, DynamicIcon, PlayStoreIcon } from '../components/Icons.tsx';
+import { DynamicIcon } from '../components/Icons.tsx';
 import { OfferBar } from '../components/OfferBar.tsx';
 import { ResilientImage } from '../components/ResilientImage.tsx';
 import { SiteShell } from '../components/SiteShell.tsx';
@@ -25,6 +26,7 @@ function formatDate(iso: string): string {
 }
 
 export function HomePage() {
+  const location = useLocation();
   const [data, setData] = useState<PublicSiteData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -78,6 +80,18 @@ export function HomePage() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (loading || !data || !location.hash || location.hash.length <= 1) return;
+    try {
+      const target = document.querySelector(location.hash);
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth' });
+      }
+    } catch {
+      // Ignore invalid hash selector
+    }
+  }, [loading, data, location.hash]);
 
   const handleContactSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -159,13 +173,14 @@ export function HomePage() {
     services,
     faq,
     pricingPlans,
+    customPages,
     latestPosts,
   } = data;
 
   const featuredApps = apps.filter((a) => a.featuredInHero);
 
   return (
-    <SiteShell siteSettings={siteSettings} heroBgHeader>
+    <SiteShell siteSettings={siteSettings} customPages={customPages} heroBgHeader>
       {/* 1. Hero Section */}
       <HeroSection hero={heroSettings} featuredApps={featuredApps.length ? featuredApps : apps} />
 
@@ -181,9 +196,18 @@ export function HomePage() {
               href="#apps"
               className="inline-flex items-center gap-2.5 grayscale opacity-65 hover:grayscale-0 hover:opacity-100 transition-all"
             >
-              <span className="w-8 h-8 rounded-lg bg-neutral-900 text-white inline-flex items-center justify-center">
-                <DynamicIcon name={app.iconKey} className="w-4 h-4" />
-              </span>
+              {app.iconUrl ? (
+                <img
+                  src={app.iconUrl}
+                  alt={app.name}
+                  referrerPolicy="no-referrer"
+                  className="w-8 h-8 rounded-lg object-cover shrink-0"
+                />
+              ) : (
+                <span className="w-8 h-8 rounded-lg bg-neutral-900 text-white inline-flex items-center justify-center">
+                  <DynamicIcon name={app.iconKey} className="w-4 h-4" />
+                </span>
+              )}
               <span className="font-display text-sm font-bold tracking-tight text-neutral-900">
                 {app.name}
               </span>
@@ -192,84 +216,8 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* 4. Our Apps */}
-      <section id="apps" className="px-6 sm:px-10 py-16 sm:py-20 bg-white">
-        <div className="max-w-2xl mb-12">
-          <p className="text-xs font-semibold tracking-wide text-[#7c3aed] mb-2">
-            Built by {siteSettings.brandName}
-          </p>
-          <h2 className="font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-neutral-950 text-balance">
-            Thoughtful apps for everyday moments
-          </h2>
-          <p className="mt-3 text-base text-neutral-600 leading-relaxed">
-            Every product in our suite is crafted to feel fast, calm, and intuitive from the very first tap.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {apps.map((app) => (
-            <article
-              key={app.id}
-              className="rounded-[20px] border border-neutral-200/90 bg-white p-6 sm:p-7 hover:border-neutral-300 hover:shadow-[0_14px_34px_-16px_rgba(17,24,39,0.16)] transition-all flex flex-col justify-between"
-            >
-              <div>
-                <div className="flex items-start justify-between gap-4 mb-4">
-                  <div className="flex items-center gap-3.5">
-                    {app.iconUrl ? (
-                      <img
-                        src={app.iconUrl}
-                        alt={`${app.name} icon`}
-                        referrerPolicy="no-referrer"
-                        className="w-12 h-12 rounded-2xl object-cover shrink-0"
-                      />
-                    ) : (
-                      <span
-                        className="w-12 h-12 rounded-2xl text-white inline-flex items-center justify-center shrink-0 shadow-sm"
-                        style={{ backgroundColor: app.accentColor }}
-                      >
-                        <DynamicIcon name={app.iconKey} className="w-6 h-6" />
-                      </span>
-                    )}
-                    <div>
-                      <span className="text-xs font-medium text-neutral-500 block">
-                        {app.category}
-                      </span>
-                      <h3 className="font-display text-xl font-bold tracking-tight text-neutral-950">
-                        {app.name}
-                      </h3>
-                    </div>
-                  </div>
-                </div>
-
-                <p className="text-sm sm:text-[15px] text-neutral-600 leading-relaxed mb-6">
-                  {app.shortDescription}
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2.5 pt-2">
-                <a
-                  href={app.appStoreUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-neutral-950 text-white text-xs font-semibold hover:bg-neutral-800 transition-colors whitespace-nowrap shrink-0"
-                >
-                  <AppleIcon className="w-3.5 h-3.5" />
-                  <span>App Store</span>
-                </a>
-                <a
-                  href={app.playStoreUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-neutral-100 text-neutral-900 border border-neutral-200 text-xs font-semibold hover:bg-neutral-200/70 transition-colors whitespace-nowrap shrink-0"
-                >
-                  <PlayStoreIcon className="w-3.5 h-3.5" />
-                  <span>Google Play</span>
-                </a>
-              </div>
-            </article>
-          ))}
-        </div>
-      </section>
+      {/* 4. Our Apps (1-column vertical scroll: 3 on desktop, 1 on mobile, 5s auto-scroll) */}
+      <AppsShowcaseSection apps={apps} brandName={siteSettings.brandName} />
 
       {/* 5. How We Work */}
       <section id="how-we-work" className="px-6 sm:px-10 py-16 sm:py-20 bg-[#fff9f6] border-y border-neutral-100">

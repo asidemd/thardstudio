@@ -4,7 +4,7 @@ import { ArrowLeft } from 'lucide-react';
 import { ResilientImage } from '../components/ResilientImage.tsx';
 import { RichContent } from '../components/RichContent.tsx';
 import { SiteShell } from '../components/SiteShell.tsx';
-import type { BlogPost, PublicSiteData, SiteSettings } from '../types/cms.ts';
+import type { BlogPost, CustomPage, PublicSiteData, SiteSettings } from '../types/cms.ts';
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString('en-US', {
@@ -15,8 +15,10 @@ function formatDate(iso: string): string {
 }
 
 export function BlogDetailPage() {
-  const { slug } = useParams<{ slug: string }>();
+  const { pageSlug, slug } = useParams<{ pageSlug?: string; slug: string }>();
   const [siteSettings, setSiteSettings] = useState<SiteSettings | null>(null);
+  const [customPages, setCustomPages] = useState<CustomPage[]>([]);
+  const [parentPage, setParentPage] = useState<CustomPage | null>(null);
   const [post, setPost] = useState<BlogPost | null>(null);
   const [related, setRelated] = useState<BlogPost[]>([]);
   const [loading, setLoading] = useState(true);
@@ -25,7 +27,10 @@ export function BlogDetailPage() {
   useEffect(() => {
     fetch('/api/public/site')
       .then((r) => r.json())
-      .then((d: PublicSiteData) => setSiteSettings(d.siteSettings))
+      .then((d: PublicSiteData) => {
+        setSiteSettings(d.siteSettings);
+        setCustomPages(d.customPages || []);
+      })
       .catch(() => {});
   }, []);
 
@@ -41,11 +46,20 @@ export function BlogDetailPage() {
           return null;
         }
         if (!res.ok) throw new Error('Failed to load article');
-        return (await res.json()) as { post: BlogPost; relatedPosts: BlogPost[] };
+        return (await res.json()) as {
+          post: BlogPost;
+          page: CustomPage | null;
+          relatedPosts: BlogPost[];
+        };
       })
       .then((d) => {
         if (!d) return;
+        if (pageSlug && (!d.page || d.page.slug !== pageSlug)) {
+          setNotFound(true);
+          return;
+        }
         setPost(d.post);
+        setParentPage(d.page || null);
         setRelated(d.relatedPosts || []);
         document.title = d.post.seoTitle || d.post.title;
         const metaDesc = document.querySelector('meta[name="description"]');
@@ -59,9 +73,12 @@ export function BlogDetailPage() {
     fetch('/api/public/visit', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path: `/blog/${slug}`, referrer: document.referrer || null }),
+      body: JSON.stringify({
+        path: pageSlug ? `/${pageSlug}/${slug}` : `/blog/${slug}`,
+        referrer: document.referrer || null,
+      }),
     }).catch(() => {});
-  }, [slug]);
+  }, [pageSlug, slug]);
 
   if (!siteSettings) {
     return (
@@ -71,8 +88,11 @@ export function BlogDetailPage() {
     );
   }
 
+  const backHref = parentPage ? `/${parentPage.slug}` : '/blog';
+  const backLabel = parentPage ? `Back to ${parentPage.title}` : 'All blog posts';
+
   return (
-    <SiteShell siteSettings={siteSettings}>
+    <SiteShell siteSettings={siteSettings} customPages={customPages}>
       {loading ? (
         <div className="px-6 sm:px-10 py-16 max-w-3xl mx-auto space-y-6 animate-pulse">
           <div className="h-8 bg-neutral-100 rounded-xl w-2/3" />
@@ -88,22 +108,22 @@ export function BlogDetailPage() {
             The post you are looking for may have moved or is still in draft.
           </p>
           <Link
-            to="/blog"
+            to={pageSlug ? `/${pageSlug}` : '/blog'}
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-neutral-950 text-white text-sm font-semibold"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Return to blog</span>
+            <span>{pageSlug ? 'Back to page' : 'Return to blog'}</span>
           </Link>
         </div>
       ) : (
         <article className="px-6 sm:px-10 py-12 sm:py-16">
           <div className="max-w-3xl mx-auto">
             <Link
-              to="/blog"
+              to={backHref}
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-neutral-600 hover:text-neutral-950 mb-6"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>All blog posts</span>
+              <span>{backLabel}</span>
             </Link>
 
             <div className="flex items-center gap-2.5 text-xs text-neutral-500 mb-3">
@@ -133,7 +153,9 @@ export function BlogDetailPage() {
                 <div className="text-sm font-semibold text-neutral-950">
                   {post.authorName}
                 </div>
-                <div className="text-xs text-neutral-500">{siteSettings.brandName}</div>
+                <div className="text-xs text-neutral-500">
+                  {parentPage ? `${parentPage.title} · ${siteSettings.brandName}` : siteSettings.brandName}
+                </div>
               </div>
             </div>
 
@@ -152,13 +174,13 @@ export function BlogDetailPage() {
           {related.length > 0 && (
             <div className="max-w-5xl mx-auto mt-16 pt-12 border-t border-neutral-200/80">
               <h2 className="font-display text-2xl font-bold tracking-tight text-neutral-950 mb-6">
-                More from {siteSettings.brandName}
+                More in {parentPage ? parentPage.title : siteSettings.brandName}
               </h2>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 {related.map((rel) => (
                   <Link
                     key={rel.id}
-                    to={`/blog/${rel.slug}`}
+                    to={parentPage ? `/${parentPage.slug}/${rel.slug}` : `/blog/${rel.slug}`}
                     className="group rounded-[20px] border border-neutral-200/90 bg-white overflow-hidden hover:border-neutral-300 transition-all"
                   >
                     <div className="aspect-[4/3] w-full overflow-hidden bg-neutral-100">

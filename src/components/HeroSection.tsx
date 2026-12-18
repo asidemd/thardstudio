@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Check, Plus, Sparkles, Star } from 'lucide-react';
 import type { AppItem, HeroSettings } from '../types/cms.ts';
 import { DynamicIcon } from './Icons.tsx';
@@ -10,6 +11,7 @@ export function HeroSection({
   hero: HeroSettings;
   featuredApps: AppItem[];
 }) {
+  const navigate = useNavigate();
   const [typedText, setTypedText] = useState('');
   const [activePhoneIdx, setActivePhoneIdx] = useState(0);
 
@@ -57,12 +59,27 @@ export function HeroSection({
   };
 
   const scrollToHref = (href: string) => {
-    if (href.startsWith('#')) {
-      document.querySelector(href)?.scrollIntoView({ behavior: 'smooth' });
+    const target = href.trim();
+    if (!target) return;
+    if (target.startsWith('#')) {
+      if (target.length > 1) {
+        try {
+          document.querySelector(target)?.scrollIntoView({ behavior: 'smooth' });
+        } catch {
+          // Ignore invalid selector
+        }
+      }
+    } else if (target.startsWith('/') && !target.startsWith('//')) {
+      navigate(target);
     } else {
-      window.location.href = href;
+      window.location.href = target;
     }
   };
+
+  const parsedPctMatch = /(\d+(?:\.\d+)?)\s*%/.exec(hero.phoneStatValue || '');
+  const statBarPercent = parsedPctMatch
+    ? Math.min(100, Math.max(10, Number(parsedPctMatch[1])))
+    : 88;
 
   return (
     <section className="bg-[#fff0ea] px-6 sm:px-10 pt-6 pb-14 sm:pt-10 sm:pb-20 relative overflow-hidden">
@@ -171,15 +188,26 @@ export function HeroSection({
                 href="#apps"
                 className="hidden sm:flex animate-float-slow absolute -top-2 left-2 z-20 items-center gap-2.5 px-3 py-2.5 rounded-2xl bg-white border border-neutral-200/80 shadow-md hover:shadow-lg transition-shadow"
               >
-                <span
-                  className="w-9 h-9 rounded-xl text-white inline-flex items-center justify-center shrink-0"
-                  style={{ backgroundColor: heroTiles[0].accentColor }}
-                >
-                  <DynamicIcon name={heroTiles[0].iconKey} className="w-4 h-4" />
-                </span>
-                <span className="text-xs font-semibold text-neutral-900 pr-1">
-                  {heroTiles[0].name}
-                </span>
+                {heroTiles[0].iconUrl ? (
+                  <img
+                    src={heroTiles[0].iconUrl}
+                    alt={heroTiles[0].name || heroTiles[0].slug}
+                    referrerPolicy="no-referrer"
+                    className="w-9 h-9 rounded-xl object-cover shrink-0"
+                  />
+                ) : (
+                  <span
+                    className="w-9 h-9 rounded-xl text-white inline-flex items-center justify-center shrink-0"
+                    style={{ backgroundColor: heroTiles[0].accentColor }}
+                  >
+                    <DynamicIcon name={heroTiles[0].iconKey} className="w-4 h-4" />
+                  </span>
+                )}
+                {heroTiles[0].name && !heroTiles[0].iconOnly && (
+                  <span className="text-xs font-semibold text-neutral-900 pr-1">
+                    {heroTiles[0].name}
+                  </span>
+                )}
               </a>
             )}
 
@@ -188,15 +216,26 @@ export function HeroSection({
                 href="#apps"
                 className="hidden sm:flex animate-float-reverse absolute top-8 right-0 z-20 items-center gap-2.5 px-3 py-2.5 rounded-2xl bg-white border border-neutral-200/80 shadow-md hover:shadow-lg transition-shadow"
               >
-                <span
-                  className="w-9 h-9 rounded-xl text-white inline-flex items-center justify-center shrink-0"
-                  style={{ backgroundColor: heroTiles[1].accentColor }}
-                >
-                  <DynamicIcon name={heroTiles[1].iconKey} className="w-4 h-4" />
-                </span>
-                <span className="text-xs font-semibold text-neutral-900 pr-1">
-                  {heroTiles[1].name}
-                </span>
+                {heroTiles[1].iconUrl ? (
+                  <img
+                    src={heroTiles[1].iconUrl}
+                    alt={heroTiles[1].name || heroTiles[1].slug}
+                    referrerPolicy="no-referrer"
+                    className="w-9 h-9 rounded-xl object-cover shrink-0"
+                  />
+                ) : (
+                  <span
+                    className="w-9 h-9 rounded-xl text-white inline-flex items-center justify-center shrink-0"
+                    style={{ backgroundColor: heroTiles[1].accentColor }}
+                  >
+                    <DynamicIcon name={heroTiles[1].iconKey} className="w-4 h-4" />
+                  </span>
+                )}
+                {heroTiles[1].name && !heroTiles[1].iconOnly && (
+                  <span className="text-xs font-semibold text-neutral-900 pr-1">
+                    {heroTiles[1].name}
+                  </span>
+                )}
               </a>
             )}
 
@@ -205,15 +244,26 @@ export function HeroSection({
                 href="#apps"
                 className="hidden sm:flex animate-float-reverse absolute bottom-16 right-1 z-20 items-center gap-2.5 px-3 py-2.5 rounded-2xl bg-white border border-neutral-200/80 shadow-md hover:shadow-lg transition-shadow"
               >
-                <span
-                  className="w-9 h-9 rounded-xl text-white inline-flex items-center justify-center shrink-0"
-                  style={{ backgroundColor: heroTiles[2].accentColor }}
-                >
-                  <DynamicIcon name={heroTiles[2].iconKey} className="w-4 h-4" />
-                </span>
-                <span className="text-xs font-semibold text-neutral-900 pr-1">
-                  {heroTiles[2].name}
-                </span>
+                {heroTiles[2].iconUrl ? (
+                  <img
+                    src={heroTiles[2].iconUrl}
+                    alt={heroTiles[2].name || heroTiles[2].slug}
+                    referrerPolicy="no-referrer"
+                    className="w-9 h-9 rounded-xl object-cover shrink-0"
+                  />
+                ) : (
+                  <span
+                    className="w-9 h-9 rounded-xl text-white inline-flex items-center justify-center shrink-0"
+                    style={{ backgroundColor: heroTiles[2].accentColor }}
+                  >
+                    <DynamicIcon name={heroTiles[2].iconKey} className="w-4 h-4" />
+                  </span>
+                )}
+                {heroTiles[2].name && !heroTiles[2].iconOnly && (
+                  <span className="text-xs font-semibold text-neutral-900 pr-1">
+                    {heroTiles[2].name}
+                  </span>
+                )}
               </a>
             )}
 
@@ -222,15 +272,26 @@ export function HeroSection({
                 href="#apps"
                 className="hidden sm:flex animate-float-slow absolute bottom-24 left-0 z-20 items-center gap-2.5 px-3 py-2.5 rounded-2xl bg-white border border-neutral-200/80 shadow-md hover:shadow-lg transition-shadow"
               >
-                <span
-                  className="w-9 h-9 rounded-xl text-white inline-flex items-center justify-center shrink-0"
-                  style={{ backgroundColor: heroTiles[3].accentColor }}
-                >
-                  <DynamicIcon name={heroTiles[3].iconKey} className="w-4 h-4" />
-                </span>
-                <span className="text-xs font-semibold text-neutral-900 pr-1">
-                  {heroTiles[3].name}
-                </span>
+                {heroTiles[3].iconUrl ? (
+                  <img
+                    src={heroTiles[3].iconUrl}
+                    alt={heroTiles[3].name || heroTiles[3].slug}
+                    referrerPolicy="no-referrer"
+                    className="w-9 h-9 rounded-xl object-cover shrink-0"
+                  />
+                ) : (
+                  <span
+                    className="w-9 h-9 rounded-xl text-white inline-flex items-center justify-center shrink-0"
+                    style={{ backgroundColor: heroTiles[3].accentColor }}
+                  >
+                    <DynamicIcon name={heroTiles[3].iconKey} className="w-4 h-4" />
+                  </span>
+                )}
+                {heroTiles[3].name && !heroTiles[3].iconOnly && (
+                  <span className="text-xs font-semibold text-neutral-900 pr-1">
+                    {heroTiles[3].name}
+                  </span>
+                )}
               </a>
             )}
 
@@ -252,7 +313,10 @@ export function HeroSection({
                   </span>
                 </div>
                 <div className="h-2 rounded-full bg-white/10 overflow-hidden">
-                  <div className="h-full w-[88%] rounded-full bg-gradient-to-r from-[#7c3aed] via-[#d946ef] to-[#f58a4f]" />
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-[#7c3aed] via-[#d946ef] to-[#f58a4f]"
+                    style={{ width: `${statBarPercent}%` }}
+                  />
                 </div>
               </div>
 

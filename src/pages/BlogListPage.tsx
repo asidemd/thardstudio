@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import { ResilientImage } from '../components/ResilientImage.tsx';
 import { SiteShell } from '../components/SiteShell.tsx';
-import type { BlogPost, PublicSiteData, SiteSettings } from '../types/cms.ts';
+import type { BlogPost, CustomPage, PublicSiteData, SiteSettings } from '../types/cms.ts';
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString('en-US', {
@@ -15,6 +15,7 @@ function formatDate(iso: string): string {
 
 export function BlogListPage() {
   const [siteSettings, setSiteSettings] = useState<SiteSettings | null>(null);
+  const [customPages, setCustomPages] = useState<CustomPage[]>([]);
   const [posts, setPosts] = useState<BlogPost[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
   const [activeCategory, setActiveCategory] = useState('All');
@@ -27,6 +28,7 @@ export function BlogListPage() {
       .then((r) => r.json())
       .then((d: PublicSiteData) => {
         setSiteSettings(d.siteSettings);
+        setCustomPages(d.customPages || []);
         document.title = `Blog — ${d.siteSettings.brandName}`;
       })
       .catch(() => {});
@@ -66,7 +68,7 @@ export function BlogListPage() {
   }
 
   return (
-    <SiteShell siteSettings={siteSettings}>
+    <SiteShell siteSettings={siteSettings} customPages={customPages}>
       <section className="px-6 sm:px-10 py-12 sm:py-16 bg-[#fff0ea]/70 border-b border-neutral-100">
         <Link
           to="/"

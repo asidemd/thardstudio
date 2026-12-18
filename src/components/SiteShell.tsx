@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Mail, Menu, X, Globe, Github, Linkedin, Instagram } from 'lucide-react';
-import type { SiteSettings } from '../types/cms.ts';
+import type { CustomPage, SiteSettings } from '../types/cms.ts';
 import { ThardLogoMark } from './Icons.tsx';
 
 function SocialIcon({ platform }: { platform: string }) {
@@ -21,10 +21,12 @@ function SocialIcon({ platform }: { platform: string }) {
 
 export function SiteShell({
   siteSettings,
+  customPages = [],
   heroBgHeader = false,
   children,
 }: {
   siteSettings: SiteSettings;
+  customPages?: CustomPage[];
   heroBgHeader?: boolean;
   children: React.ReactNode;
 }) {
@@ -32,10 +34,23 @@ export function SiteShell({
   const location = useLocation();
   const navigate = useNavigate();
 
-  const visibleNavLinks = siteSettings.navLinksJson.filter((link) => {
+  const baseNavLinks = siteSettings.navLinksJson.filter((link) => {
     if (!siteSettings.pricingVisible && link.href === '#pricing') return false;
+    if (link.href === '/admin') return false;
     return true;
   });
+
+  const existingHrefs = new Set(baseNavLinks.map((l) => l.href.toLowerCase()));
+  const extraPageLinks = customPages
+    .filter(
+      (p) =>
+        p.status === 'published' &&
+        p.showInNav &&
+        !existingHrefs.has(`/${p.slug}`.toLowerCase()),
+    )
+    .map((p) => ({ label: p.title, href: `/${p.slug}` }));
+
+  const visibleNavLinks = [...baseNavLinks, ...extraPageLinks];
 
   const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, href: string) => {
     setMobileOpen(false);
@@ -43,11 +58,12 @@ export function SiteShell({
       e.preventDefault();
       if (location.pathname !== '/') {
         navigate(`/${href}`);
-        setTimeout(() => {
+      } else if (href.length > 1) {
+        try {
           document.querySelector(href)?.scrollIntoView({ behavior: 'smooth' });
-        }, 120);
-      } else {
-        document.querySelector(href)?.scrollIntoView({ behavior: 'smooth' });
+        } catch {
+          // Ignore invalid selector
+        }
       }
     }
   };
@@ -82,10 +98,10 @@ export function SiteShell({
               aria-label="Main navigation"
               className="hidden md:flex items-center gap-6 lg:gap-7 text-sm font-medium text-neutral-700"
             >
-              {visibleNavLinks.map((item) =>
-                item.href.startsWith('/') ? (
+              {visibleNavLinks.map((item, idx) =>
+                item.href.startsWith('/') && !item.href.startsWith('//') ? (
                   <Link
-                    key={item.label}
+                    key={`${item.label}-${item.href}-${idx}`}
                     to={item.href}
                     className="whitespace-nowrap shrink-0 hover:text-neutral-950 hover:underline underline-offset-4 transition-colors"
                   >
@@ -93,7 +109,7 @@ export function SiteShell({
                   </Link>
                 ) : (
                   <a
-                    key={item.label}
+                    key={`${item.label}-${item.href}-${idx}`}
                     href={item.href}
                     onClick={(e) => handleNavClick(e, item.href)}
                     className="whitespace-nowrap shrink-0 hover:text-neutral-950 hover:underline underline-offset-4 transition-colors"
@@ -133,10 +149,10 @@ export function SiteShell({
               aria-label="Mobile navigation"
               className="md:hidden mt-4 pt-4 border-t border-neutral-200/70 flex flex-col gap-3 pb-2"
             >
-              {visibleNavLinks.map((item) =>
-                item.href.startsWith('/') ? (
+              {visibleNavLinks.map((item, idx) =>
+                item.href.startsWith('/') && !item.href.startsWith('//') ? (
                   <Link
-                    key={item.label}
+                    key={`${item.label}-${item.href}-${idx}`}
                     to={item.href}
                     onClick={() => setMobileOpen(false)}
                     className="text-sm font-medium text-neutral-800 py-1.5"
@@ -145,7 +161,7 @@ export function SiteShell({
                   </Link>
                 ) : (
                   <a
-                    key={item.label}
+                    key={`${item.label}-${item.href}-${idx}`}
                     href={item.href}
                     onClick={(e) => handleNavClick(e, item.href)}
                     className="text-sm font-medium text-neutral-800 py-1.5"

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   CreditCard,
   ExternalLink,
+  FileStack,
   FileText,
   Globe,
   Image,
@@ -25,6 +26,7 @@ import { BlogModule } from './BlogModule.tsx';
 import { HeroAndOfferModule } from './HeroAndOfferModule.tsx';
 import { MediaModule } from './MediaModule.tsx';
 import { MessagesModule } from './MessagesModule.tsx';
+import { PagesModule } from './PagesModule.tsx';
 import { SectionsAndPricingModule } from './SectionsAndPricingModule.tsx';
 import { SiteSettingsModule } from './SiteSettingsModule.tsx';
 import { UsersModule } from './UsersModule.tsx';
@@ -33,6 +35,7 @@ export function AdminLayout() {
   const { user, loading, logout } = useAuth();
   const [activeTab, setActiveTab] = useState('overview');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [pendingPostPageId, setPendingPostPageId] = useState<number | null>(null);
 
   if (loading) {
     return (
@@ -53,7 +56,8 @@ export function AdminLayout() {
     { id: 'apps', label: 'Apps Manager', icon: Smartphone, adminOnly: true },
     { id: 'sections', label: 'Sections & FAQ', icon: Layers, adminOnly: true },
     { id: 'pricing', label: 'Pricing Plans', icon: CreditCard, adminOnly: true },
-    { id: 'blog', label: 'Blog Manager', icon: FileText, adminOnly: false },
+    { id: 'pages', label: 'Pages', icon: FileStack, adminOnly: true },
+    { id: 'blog', label: 'Posts Manager', icon: FileText, adminOnly: false },
     { id: 'messages', label: 'Messages', icon: Mail, adminOnly: true },
     { id: 'media', label: 'Media Library', icon: Image, adminOnly: false },
     { id: 'users', label: 'Users & Roles', icon: Users, adminOnly: true },
@@ -79,8 +83,22 @@ export function AdminLayout() {
         return <SectionsAndPricingModule mode="sections" />;
       case 'pricing':
         return <SectionsAndPricingModule mode="pricing" />;
+      case 'pages':
+        return (
+          <PagesModule
+            onCreatePostForPage={(pageId) => {
+              setPendingPostPageId(pageId);
+              setActiveTab('blog');
+            }}
+          />
+        );
       case 'blog':
-        return <BlogModule />;
+        return (
+          <BlogModule
+            initialPageId={pendingPostPageId}
+            onClearInitialPage={() => setPendingPostPageId(null)}
+          />
+        );
       case 'messages':
         return <MessagesModule />;
       case 'media':

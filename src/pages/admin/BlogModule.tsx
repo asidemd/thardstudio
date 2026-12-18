@@ -17,12 +17,31 @@ import {
 import { ResilientImage } from '../../components/ResilientImage.tsx';
 import { RichContent } from '../../components/RichContent.tsx';
 import { useAuth } from '../../lib/authContext.tsx';
-import type { BlogPost } from '../../types/cms.ts';
+import type { BlogPost, CustomPage } from '../../types/cms.ts';
 import { MediaPickerModal } from './MediaModule.tsx';
 
-export function BlogModule() {
+function toLocalDatetimeInput(iso?: string | null): string {
+  const date = iso ? new Date(iso) : new Date();
+  if (Number.isNaN(date.getTime())) {
+    const now = new Date();
+    const offset = now.getTimezoneOffset() * 60000;
+    return new Date(now.getTime() - offset).toISOString().slice(0, 16);
+  }
+  const offset = date.getTimezoneOffset() * 60000;
+  return new Date(date.getTime() - offset).toISOString().slice(0, 16);
+}
+
+export function BlogModule({
+  initialPageId,
+  onClearInitialPage,
+}: {
+  initialPageId?: number | null;
+  onClearInitialPage?: () => void;
+}) {
   const { authFetch, user } = useAuth();
   const [posts, setPosts] = useState<BlogPost[]>([]);
+  const [pages, setPages] = useState<CustomPage[]>([]);
+  const [filterPage, setFilterPage] = useState<string>('all');
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<Partial<BlogPost> | null>(null);
   const [preview, setPreview] = useState(false);
@@ -31,22 +50,48 @@ export function BlogModule() {
   const [pickerTarget, setPickerTarget] = useState<'cover' | 'inline' | null>(null);
   const contentRef = useRef<HTMLTextAreaElement | null>(null);
 
-  const loadPosts = useCallback(async () => {
+  const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await authFetch('/api/admin/blog');
-      const data = await res.json();
-      setPosts(Array.isArray(data) ? data : []);
+      const query = filterPage !== 'all' ? `?pageId=${encodeURIComponent(filterPage)}` : '';
+      const [postsRes, pagesRes] = await Promise.all([
+        authFetch(`/api/admin/blog${query}`),
+        authFetch('/api/admin/pages'),
+      ]);
+      const [postsData, pagesData] = await Promise.all([postsRes.json(), pagesRes.json()]);
+      setPosts(Array.isArray(postsData) ? postsData : []);
+      setPages(Array.isArray(pagesData) ? pagesData : []);
     } catch {
-      setError('Failed to load blog posts');
+      setError('Failed to load posts and pages');
     } finally {
       setLoading(false);
     }
-  }, [authFetch]);
+  }, [authFetch, filterPage]);
 
   useEffect(() => {
-    loadPosts();
-  }, [loadPosts]);
+    loadData();
+  }, [loadData]);
+
+  useEffect(() => {
+    if (initialPageId !== undefined && initialPageId !== null) {
+      setFilterPage(String(initialPageId));
+      setEditing({
+        pageId: initialPageId,
+        title: '',
+        slug: '',
+        category: 'Updates',
+        excerpt: '',
+        content: '## Overview\n\nWrite your post content here...',
+        coverImage: '/src/assets/images/blog_habit_design_1797594592921.jpg',
+        authorName: user?.name || 'Thard Studio',
+        seoTitle: '',
+        seoDescription: '',
+        status: 'published',
+        publishedAt: new Date().toISOString(),
+      });
+      onClearInitialPage?.();
+    }
+  }, [initialPageId, onClearInitialPage, user?.name]);
 
   const insertFormatting = (prefix: string, suffix = '') => {
     if (!editing) return;
@@ -73,13 +118,19 @@ export function BlogModule() {
     setSaving(true);
     setError(null);
     try {
+      const cleanSlug = (editing.slug || '')
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9-]+/g, '-')
+        .replace(/^-|-$/g, '');
       const url = editing.id ? `/api/admin/blog/${editing.id}` : '/api/admin/blog';
       const method = editing.id ? 'PUT' : 'POST';
       const res = await authFetch(url, {
         method,
         body: JSON.stringify({
+          pageId: editing.pageId ?? null,
           title: editing.title || '',
-          slug: editing.slug || '',
+          slug: cleanSlug,
           category: editing.category || 'Studio News',
           excerpt: editing.excerpt || '',
           content: editing.content || '',
@@ -98,7 +149,7 @@ export function BlogModule() {
       if (!res.ok) throw new Error(json.error || 'Failed to save article');
       setEditing(null);
       setPreview(false);
-      await loadPosts();
+      await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Save failed');
     } finally {
@@ -107,8 +158,23 @@ export function BlogModule() {
   };
 
   const handleDelete = async (id: number) => {
-    await authFetch(`/api/admin/blog/${id}`, { method: 'DELETE' });
-    setPosts((prev) => prev.filter((p) => p.id !== id));
+    setError(null);
+    try {
+      const res = await authFetch(`/api/admin/blog/${id}`, { method: 'DELETE' });
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        throw new Error(json.error || 'Failed to delete post');
+      }
+      setPosts((prev) => prev.filter((p) => p.id !== id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete post');
+    }
+  };
+
+  const pageLabel = (pageId: number | null) => {
+    if (!pageId) return 'Main Blog (/blog)';
+    const found = pages.find((p) => p.id === pageId);
+    return found ? `${found.title} (/${found.slug})` : 'Main Blog (/blog)';
   };
 
   if (editing) {
@@ -147,8 +213,8 @@ export function BlogModule() {
         )}
 
         <div className="rounded-2xl border border-neutral-200 bg-white p-6 space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="md:col-span-2">
               <label className="block text-xs font-semibold text-neutral-700 mb-1">Title</label>
               <input
                 type="text"
@@ -170,6 +236,32 @@ export function BlogModule() {
                 className="w-full px-3.5 py-2 rounded-xl border border-neutral-200 text-sm"
               />
             </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                Publish Under
+              </label>
+              <select
+                value={editing.pageId ?? ''}
+                onChange={(e) =>
+                  setEditing({
+                    ...editing,
+                    pageId: e.target.value ? Number(e.target.value) : null,
+                  })
+                }
+                className="w-full px-3.5 py-2 rounded-xl border border-neutral-200 text-sm bg-white"
+              >
+                <option value="">Main Blog (/blog)</option>
+                {pages.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.title} (/{p.slug})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-neutral-700 mb-1">Slug</label>
               <input
@@ -180,9 +272,6 @@ export function BlogModule() {
                 className="w-full px-3.5 py-2 rounded-xl border border-neutral-200 text-sm font-mono"
               />
             </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-semibold text-neutral-700 mb-1">Category</label>
               <input
@@ -193,6 +282,9 @@ export function BlogModule() {
                 className="w-full px-3.5 py-2 rounded-xl border border-neutral-200 text-sm"
               />
             </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-neutral-700 mb-1">Status</label>
               <select
@@ -216,11 +308,7 @@ export function BlogModule() {
               </label>
               <input
                 type="datetime-local"
-                value={
-                  editing.publishedAt
-                    ? new Date(editing.publishedAt).toISOString().slice(0, 16)
-                    : new Date().toISOString().slice(0, 16)
-                }
+                value={toLocalDatetimeInput(editing.publishedAt)}
                 onChange={(e) =>
                   setEditing({
                     ...editing,
@@ -425,34 +513,80 @@ export function BlogModule() {
     );
   }
 
+  const defaultPageId =
+    filterPage !== 'all' && filterPage !== 'main' && /^\d+$/.test(filterPage)
+      ? Number(filterPage)
+      : null;
+
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <p className="text-sm text-neutral-600">
-          Write, schedule, and optimize Thard Studio journal articles.
+          Write, schedule, and publish posts to the Main Blog or any custom Page.
         </p>
         <button
           type="button"
           onClick={() =>
             setEditing({
+              pageId: defaultPageId,
               title: '',
               slug: '',
               category: 'Product Design',
               excerpt: '',
               content: '## Introduction\n\nWrite your article here...',
               coverImage: '/src/assets/images/blog_habit_design_1797594592921.jpg',
-              authorName: user?.name || 'Maya Lin',
+              authorName: user?.name || 'Thard Studio',
               seoTitle: '',
               seoDescription: '',
               status: 'published',
               publishedAt: new Date().toISOString(),
             })
           }
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-neutral-950 text-white text-xs font-semibold cursor-pointer"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-neutral-950 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
         >
           <Plus className="w-4 h-4" />
           <span>New Post</span>
         </button>
+      </div>
+
+      {/* Filter Posts by Target Page */}
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setFilterPage('all')}
+          className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+            filterPage === 'all'
+              ? 'bg-neutral-950 text-white'
+              : 'bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-50'
+          }`}
+        >
+          All Posts
+        </button>
+        <button
+          type="button"
+          onClick={() => setFilterPage('main')}
+          className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+            filterPage === 'main'
+              ? 'bg-neutral-950 text-white'
+              : 'bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-50'
+          }`}
+        >
+          Main Blog (/blog)
+        </button>
+        {pages.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            onClick={() => setFilterPage(String(p.id))}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+              filterPage === String(p.id)
+                ? 'bg-neutral-950 text-white'
+                : 'bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-50'
+            }`}
+          >
+            {p.title} (/{p.slug})
+          </button>
+        ))}
       </div>
 
       {error && (
@@ -464,6 +598,10 @@ export function BlogModule() {
       <div className="rounded-2xl border border-neutral-200 bg-white divide-y divide-neutral-100">
         {loading ? (
           <div className="p-8 text-center text-xs text-neutral-500">Loading posts...</div>
+        ) : posts.length === 0 ? (
+          <div className="p-8 text-center text-xs text-neutral-500">
+            No posts found for this selection yet. Click "New Post" to add one.
+          </div>
         ) : (
           posts.map((post) => (
             <div key={post.id} className="p-4 sm:p-5 flex items-center justify-between gap-4">
@@ -481,8 +619,9 @@ export function BlogModule() {
                     {post.title}
                   </div>
                   <div className="text-xs text-neutral-500">
+                    <span className="font-medium text-[#7c3aed]">{pageLabel(post.pageId)}</span> ·{' '}
                     {post.category} · {post.status} ·{' '}
-                    <span className="font-mono">
+                    <span className="font-mono tabular-nums">
                       {new Date(post.publishedAt).toLocaleDateString()}
                     </span>
                   </div>

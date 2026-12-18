@@ -34,6 +34,13 @@ export interface PhoneMockupItem {
   metric: string;
 }
 
+export interface AppDownloadLink {
+  label: string;
+  url: string;
+  iconKey: string;
+  iconOnly?: boolean;
+}
+
 export const users = pgTable('users', {
   id: serial('id').primaryKey(),
   uid: text('uid').unique(),
@@ -98,13 +105,15 @@ export const apps = pgTable('apps', {
   name: text('name').notNull(),
   slug: text('slug').notNull().unique(),
   category: text('category').notNull(),
-  shortDescription: text('short_description').notNull(),
+  shortDescription: text('short_description').default('').notNull(),
   iconKey: text('icon_key').notNull(),
   iconUrl: text('icon_url'),
+  iconOnly: boolean('icon_only').default(false).notNull(),
   accentColor: text('accent_color').notNull(),
   screenshotsJson: jsonb('screenshots_json').$type<string[]>().notNull(),
-  appStoreUrl: text('app_store_url').notNull(),
-  playStoreUrl: text('play_store_url').notNull(),
+  appStoreUrl: text('app_store_url').default('').notNull(),
+  playStoreUrl: text('play_store_url').default('').notNull(),
+  downloadLinksJson: jsonb('download_links_json').$type<AppDownloadLink[]>().default([]).notNull(),
   featuredInHero: boolean('featured_in_hero').default(true).notNull(),
   sortOrder: integer('sort_order').default(0).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -134,8 +143,25 @@ export const pricingPlans = pgTable('pricing_plans', {
   sortOrder: integer('sort_order').default(0).notNull(),
 });
 
+export const customPages = pgTable('custom_pages', {
+  id: serial('id').primaryKey(),
+  title: text('title').notNull(),
+  slug: text('slug').notNull().unique(),
+  subtitle: text('subtitle').notNull(),
+  body: text('body').notNull().default(''),
+  coverImage: text('cover_image'),
+  showInNav: boolean('show_in_nav').default(true).notNull(),
+  status: text('status').notNull().default('published'), // 'draft' | 'published'
+  seoTitle: text('seo_title').notNull(),
+  seoDescription: text('seo_description').notNull(),
+  sortOrder: integer('sort_order').default(0).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
 export const blogPosts = pgTable('blog_posts', {
   id: serial('id').primaryKey(),
+  pageId: integer('page_id').references(() => customPages.id, { onDelete: 'set null' }),
   title: text('title').notNull(),
   slug: text('slug').notNull().unique(),
   category: text('category').notNull(),

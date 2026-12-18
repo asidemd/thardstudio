@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import type { OfferSettings } from '../types/cms.ts';
 
@@ -35,9 +36,17 @@ export function OfferBar({ offer }: { offer: OfferSettings }) {
   const handleClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (offer.linkHref.startsWith('#')) {
       e.preventDefault();
-      document.querySelector(offer.linkHref)?.scrollIntoView({ behavior: 'smooth' });
+      if (offer.linkHref.length > 1) {
+        try {
+          document.querySelector(offer.linkHref)?.scrollIntoView({ behavior: 'smooth' });
+        } catch {
+          // Ignore invalid selector
+        }
+      }
     }
   };
+
+  const isInternalRoute = offer.linkHref.startsWith('/') && !offer.linkHref.startsWith('//');
 
   return (
     <div className="bg-white border-b border-neutral-100 px-6 py-4">
@@ -48,14 +57,24 @@ export function OfferBar({ offer }: { offer: OfferSettings }) {
             · Ends in {countdown}
           </span>
         )}
-        <a
-          href={offer.linkHref}
-          onClick={handleClick}
-          className="inline-flex items-center gap-1 font-display font-semibold text-[#7c3aed] hover:text-[#f58a4f] transition-colors whitespace-nowrap shrink-0"
-        >
-          <span>{offer.linkLabel}</span>
-          <ArrowRight className="w-3.5 h-3.5" />
-        </a>
+        {isInternalRoute ? (
+          <Link
+            to={offer.linkHref}
+            className="inline-flex items-center gap-1 font-display font-semibold text-[#7c3aed] hover:text-[#f58a4f] transition-colors whitespace-nowrap shrink-0"
+          >
+            <span>{offer.linkLabel}</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        ) : (
+          <a
+            href={offer.linkHref}
+            onClick={handleClick}
+            className="inline-flex items-center gap-1 font-display font-semibold text-[#7c3aed] hover:text-[#f58a4f] transition-colors whitespace-nowrap shrink-0"
+          >
+            <span>{offer.linkLabel}</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </a>
+        )}
       </div>
     </div>
   );

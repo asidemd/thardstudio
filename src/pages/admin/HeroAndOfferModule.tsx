@@ -3,6 +3,14 @@ import { Loader2, Plus, Save, Trash2 } from 'lucide-react';
 import { useAuth } from '../../lib/authContext.tsx';
 import type { HeroSettings, OfferSettings } from '../../types/cms.ts';
 
+function toLocalDatetimeInput(iso?: string | null): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const offset = date.getTimezoneOffset() * 60000;
+  return new Date(date.getTime() - offset).toISOString().slice(0, 16);
+}
+
 export function HeroAndOfferModule() {
   const { authFetch } = useAuth();
   const [hero, setHero] = useState<HeroSettings | null>(null);
@@ -156,7 +164,7 @@ export function HeroAndOfferModule() {
             </label>
             <input
               type="datetime-local"
-              value={offer.endsAt ? new Date(offer.endsAt).toISOString().slice(0, 16) : ''}
+              value={toLocalDatetimeInput(offer.endsAt)}
               onChange={(e) =>
                 setOffer({
                   ...offer,

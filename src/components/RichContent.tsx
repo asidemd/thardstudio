@@ -2,7 +2,9 @@ import React from 'react';
 
 function isAllowedHref(href: string): boolean {
   const trimmed = href.trim();
-  if (trimmed.startsWith('/') || trimmed.startsWith('#')) return true;
+  if ((trimmed.startsWith('/') && !trimmed.startsWith('//')) || trimmed.startsWith('#')) {
+    return true;
+  }
   try {
     const u = new URL(trimmed);
     return u.protocol === 'https:' || u.protocol === 'http:';
@@ -120,13 +122,14 @@ export function RichContent({ content }: { content: string }) {
       continue;
     }
 
-    if (line.startsWith('## ')) {
+    if (line.startsWith('## ') || line.startsWith('# ')) {
+      const text = line.startsWith('## ') ? line.slice(3) : line.slice(2);
       blocks.push(
         <h2
           key={blockKey++}
           className="font-display text-2xl font-bold tracking-tight text-neutral-950 mt-10 mb-4"
         >
-          {renderInline(line.slice(3))}
+          {renderInline(text)}
         </h2>,
       );
       i++;
@@ -186,17 +189,27 @@ export function RichContent({ content }: { content: string }) {
     }
 
     const paraLines: string[] = [];
-    while (
-      i < lines.length &&
-      lines[i].trim() !== '' &&
-      !lines[i].trim().startsWith('#') &&
-      !lines[i].trim().startsWith('> ') &&
-      !lines[i].trim().startsWith('- ') &&
-      !lines[i].trim().startsWith('* ') &&
-      !/^\d+\.\s/.test(lines[i].trim())
-    ) {
-      paraLines.push(lines[i].trim());
+    while (i < lines.length) {
+      const current = lines[i].trim();
+      if (
+        !current ||
+        current.startsWith('# ') ||
+        current.startsWith('## ') ||
+        current.startsWith('### ') ||
+        current.startsWith('> ') ||
+        current.startsWith('- ') ||
+        current.startsWith('* ') ||
+        /^\d+\.\s/.test(current) ||
+        /^!\[([^\]]*)\]\(([^)]+)\)$/.test(current)
+      ) {
+        break;
+      }
+      paraLines.push(current);
       i++;
+    }
+    if (paraLines.length === 0) {
+      i++;
+      continue;
     }
     blocks.push(
       <p key={blockKey++} className="my-4 text-base text-neutral-700 leading-7">

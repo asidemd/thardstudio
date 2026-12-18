@@ -3,13 +3,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import dotenv from 'dotenv';
 import express from 'express';
-import { and, asc, count, desc, eq, lte, ne, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from './src/db/index.ts';
 import {
   apps,
   blogPosts,
   contactMessages,
+  customPages,
   heroSettings,
   mediaItems,
   offerSettings,
@@ -45,6 +46,32 @@ app.set('trust proxy', 1);
 app.use(express.json({ limit: '8mb' }));
 app.use('/uploads', express.static(UPLOADS_DIR));
 
+function parseIdParam(raw: unknown): number | null {
+  const n = Number(raw);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+function isValidImageMagic(mimeType: string, buf: Buffer): boolean {
+  if (buf.byteLength < 12) return false;
+  if (mimeType === 'image/png') {
+    return buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+  }
+  if (mimeType === 'image/jpeg') {
+    return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  }
+  if (mimeType === 'image/gif') {
+    const header = buf.subarray(0, 6).toString('ascii');
+    return header === 'GIF87a' || header === 'GIF89a';
+  }
+  if (mimeType === 'image/webp') {
+    return (
+      buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+      buf.subarray(8, 12).toString('ascii') === 'WEBP'
+    );
+  }
+  return false;
+}
+
 function safeHref(val: string): boolean {
   return isSafeUrl(val);
 }
@@ -79,19 +106,41 @@ app.get('/sitemap.xml', async (req, res) => {
       /\/$/,
       '',
     );
-    const posts = await db
-      .select({ slug: blogPosts.slug, updatedAt: blogPosts.updatedAt })
-      .from(blogPosts)
-      .where(publishedFilter())
-      .orderBy(desc(blogPosts.publishedAt));
+    const [posts, pages] = await Promise.all([
+      db
+        .select({ slug: blogPosts.slug, pageId: blogPosts.pageId, updatedAt: blogPosts.updatedAt })
+        .from(blogPosts)
+        .where(publishedFilter())
+        .orderBy(desc(blogPosts.publishedAt)),
+      db
+        .select({ id: customPages.id, slug: customPages.slug, updatedAt: customPages.updatedAt })
+        .from(customPages)
+        .where(eq(customPages.status, 'published'))
+        .orderBy(asc(customPages.sortOrder)),
+    ]);
+
+    const publishedPageMap = new Map<number, string>(pages.map((pg) => [pg.id, pg.slug]));
+    const postUrls = posts.flatMap((p) => {
+      if (p.pageId !== null) {
+        const parentSlug = publishedPageMap.get(p.pageId);
+        if (!parentSlug) return [];
+        return [
+          `<url><loc>${origin}/${encodeURIComponent(parentSlug)}/${encodeURIComponent(p.slug)}</loc><lastmod>${p.updatedAt.toISOString()}</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>`,
+        ];
+      }
+      return [
+        `<url><loc>${origin}/blog/${encodeURIComponent(p.slug)}</loc><lastmod>${p.updatedAt.toISOString()}</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>`,
+      ];
+    });
 
     const urls = [
       `<url><loc>${origin}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>`,
       `<url><loc>${origin}/blog</loc><changefreq>daily</changefreq><priority>0.8</priority></url>`,
-      ...posts.map(
-        (p) =>
-          `<url><loc>${origin}/blog/${encodeURIComponent(p.slug)}</loc><lastmod>${p.updatedAt.toISOString()}</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>`,
+      ...pages.map(
+        (pg) =>
+          `<url><loc>${origin}/${encodeURIComponent(pg.slug)}</loc><lastmod>${pg.updatedAt.toISOString()}</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>`,
       ),
+      ...postUrls,
     ];
 
     res
@@ -116,6 +165,7 @@ app.get('/api/public/site', async (_req, res) => {
       appRows,
       sectionRows,
       planRows,
+      pageRows,
       latestPosts,
     ] = await Promise.all([
       db.select().from(siteSettings).limit(1),
@@ -126,8 +176,13 @@ app.get('/api/public/site', async (_req, res) => {
       db.select().from(pricingPlans).orderBy(asc(pricingPlans.sortOrder), asc(pricingPlans.id)),
       db
         .select()
+        .from(customPages)
+        .where(eq(customPages.status, 'published'))
+        .orderBy(asc(customPages.sortOrder), asc(customPages.id)),
+      db
+        .select()
         .from(blogPosts)
-        .where(publishedFilter())
+        .where(and(publishedFilter(), isNull(blogPosts.pageId)))
         .orderBy(desc(blogPosts.publishedAt))
         .limit(3),
     ]);
@@ -141,11 +196,68 @@ app.get('/api/public/site', async (_req, res) => {
       services: sectionRows.filter((s) => s.sectionType === 'services'),
       faq: sectionRows.filter((s) => s.sectionType === 'faq'),
       pricingPlans: planRows,
+      customPages: pageRows,
       latestPosts,
     });
   } catch (error) {
     console.error('Failed to load public site data:', error);
     res.status(500).json({ error: 'Unable to load website content. Please try again shortly.' });
+  }
+});
+
+app.get('/api/public/pages/:slug', async (req, res) => {
+  try {
+    await ensureSeeded();
+    const slug = (req.params['slug'] || '').toLowerCase();
+    const [page] = await db
+      .select()
+      .from(customPages)
+      .where(and(eq(customPages.slug, slug), eq(customPages.status, 'published')))
+      .limit(1);
+
+    if (!page) {
+      res.status(404).json({ error: 'Page not found' });
+      return;
+    }
+
+    const category = typeof req.query['category'] === 'string' ? req.query['category'].trim() : '';
+    const pageNum = Math.max(1, Number(req.query['page'] || 1));
+    const limit = Math.min(24, Math.max(1, Number(req.query['limit'] || 6)));
+    const offset = (pageNum - 1) * limit;
+
+    const baseCondition = and(publishedFilter(), eq(blogPosts.pageId, page.id));
+    const whereClause =
+      category && category !== 'All'
+        ? and(baseCondition, eq(blogPosts.category, category))
+        : baseCondition;
+
+    const [posts, [{ value: total }], catRows] = await Promise.all([
+      db
+        .select()
+        .from(blogPosts)
+        .where(whereClause)
+        .orderBy(desc(blogPosts.publishedAt))
+        .limit(limit)
+        .offset(offset),
+      db.select({ value: count() }).from(blogPosts).where(whereClause),
+      db
+        .selectDistinct({ category: blogPosts.category })
+        .from(blogPosts)
+        .where(baseCondition)
+        .orderBy(asc(blogPosts.category)),
+    ]);
+
+    res.json({
+      page,
+      posts,
+      categories: catRows.map((c) => c.category),
+      total,
+      pageNum,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    });
+  } catch (error) {
+    console.error('Failed to load custom page:', error);
+    res.status(500).json({ error: 'Unable to load page.' });
   }
 });
 
@@ -157,7 +269,7 @@ app.get('/api/public/blog', async (req, res) => {
     const limit = Math.min(24, Math.max(1, Number(req.query['limit'] || 6)));
     const offset = (page - 1) * limit;
 
-    const baseCondition = publishedFilter();
+    const baseCondition = and(publishedFilter(), isNull(blogPosts.pageId));
     const whereClause =
       category && category !== 'All'
         ? and(baseCondition, eq(blogPosts.category, category))
@@ -207,14 +319,34 @@ app.get('/api/public/blog/:slug', async (req, res) => {
       return;
     }
 
+    let parentPage = null;
+    if (post.pageId !== null) {
+      const [foundPage] = await db
+        .select()
+        .from(customPages)
+        .where(and(eq(customPages.id, post.pageId), eq(customPages.status, 'published')))
+        .limit(1);
+      if (!foundPage) {
+        res.status(404).json({ error: 'Article not found' });
+        return;
+      }
+      parentPage = foundPage;
+    }
+
     const relatedPosts = await db
       .select()
       .from(blogPosts)
-      .where(and(publishedFilter(), ne(blogPosts.id, post.id)))
+      .where(
+        and(
+          publishedFilter(),
+          ne(blogPosts.id, post.id),
+          post.pageId ? eq(blogPosts.pageId, post.pageId) : isNull(blogPosts.pageId),
+        ),
+      )
       .orderBy(desc(blogPosts.publishedAt))
       .limit(3);
 
-    res.json({ post, relatedPosts });
+    res.json({ post, page: parentPage, relatedPosts });
   } catch (error) {
     console.error('Failed to load article:', error);
     res.status(500).json({ error: 'Unable to load article.' });
@@ -348,7 +480,7 @@ app.post('/api/auth/login', async (req, res) => {
       return;
     }
 
-    const [user] = await db
+    const matchedUsers = await db
       .select()
       .from(users)
       .where(
@@ -356,10 +488,13 @@ app.post('/api/auth/login', async (req, res) => {
           sql`lower(${users.name}) = ${lowerId}`,
           sql`lower(${users.email}) = ${lowerId}`,
         ),
-      )
-      .limit(1);
+      );
 
-    if (!user || !user.passwordHash || !verifyPassword(parsed.data.password, user.passwordHash)) {
+    const user = matchedUsers.find(
+      (candidate) => candidate.passwordHash && verifyPassword(parsed.data.password, candidate.passwordHash),
+    );
+
+    if (!user) {
       res.status(401).json({ error: 'Invalid admin credentials or security key.' });
       return;
     }
@@ -381,9 +516,10 @@ app.get('/api/auth/me', requireAuth, async (req: AuthRequest, res) => {
 });
 
 // ---------- ADMIN DASHBOARD ----------
-app.get('/api/admin/dashboard', requireAuth, async (_req: AuthRequest, res) => {
+app.get('/api/admin/dashboard', requireAuth, async (req: AuthRequest, res) => {
   try {
     await ensureSeeded();
+    const isAdmin = req.authUser?.role === 'admin';
     const [
       [{ value: totalPosts }],
       [{ value: publishedPosts }],
@@ -397,12 +533,16 @@ app.get('/api/admin/dashboard', requireAuth, async (_req: AuthRequest, res) => {
     ] = await Promise.all([
       db.select({ value: count() }).from(blogPosts),
       db.select({ value: count() }).from(blogPosts).where(publishedFilter()),
-      db.select({ value: count() }).from(contactMessages),
-      db.select({ value: count() }).from(contactMessages).where(eq(contactMessages.isRead, false)),
+      isAdmin ? db.select({ value: count() }).from(contactMessages) : Promise.resolve([{ value: 0 }]),
+      isAdmin
+        ? db.select({ value: count() }).from(contactMessages).where(eq(contactMessages.isRead, false))
+        : Promise.resolve([{ value: 0 }]),
       db.select({ value: count() }).from(siteVisits),
       db.select({ value: count() }).from(apps),
       db.select({ value: count() }).from(mediaItems),
-      db.select().from(contactMessages).orderBy(desc(contactMessages.createdAt)).limit(5),
+      isAdmin
+        ? db.select().from(contactMessages).orderBy(desc(contactMessages.createdAt)).limit(5)
+        : Promise.resolve([]),
       db.select().from(blogPosts).orderBy(desc(blogPosts.updatedAt)).limit(5),
     ]);
 
@@ -567,20 +707,39 @@ app.put('/api/admin/offer', requireAuth, requireAdmin, async (req, res) => {
 });
 
 // ---------- APPS MANAGER (ADMIN) ----------
-const appItemSchema = z.object({
-  name: z.string().trim().min(1).max(80),
-  slug: z.string().trim().min(1).max(80),
-  category: z.string().trim().min(1).max(60),
-  shortDescription: z.string().trim().min(1).max(300),
-  iconKey: z.string().trim().min(1).max(40),
-  iconUrl: safeUrlSchema.nullable().optional(),
-  accentColor: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, 'Use hex color like #7c3aed'),
-  screenshotsJson: z.array(safeUrlSchema).default([]),
-  appStoreUrl: safeUrlSchema,
-  playStoreUrl: safeUrlSchema,
-  featuredInHero: z.boolean().default(true),
-  sortOrder: z.number().int().default(0),
+const appDownloadLinkSchema = z.object({
+  label: z.string().trim().max(40).default(''),
+  url: safeUrlSchema.refine((u) => u.length > 0, { message: 'Button URL is required' }),
+  iconKey: z.string().trim().min(1).max(40).default('download'),
+  iconOnly: z.boolean().default(false),
 });
+
+const appItemSchema = z
+  .object({
+    name: z.string().trim().max(80).default(''),
+    slug: z.string().trim().min(1).max(80),
+    category: z.string().trim().max(60).default(''),
+    shortDescription: z.string().trim().max(300).default(''),
+    iconKey: z.string().trim().min(1).max(40).default('sparkles'),
+    iconUrl: safeUrlSchema.nullable().optional(),
+    iconOnly: z.boolean().default(false),
+    accentColor: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, 'Use hex color like #7c3aed'),
+    screenshotsJson: z.array(safeUrlSchema).default([]),
+    appStoreUrl: safeUrlSchema.default(''),
+    playStoreUrl: safeUrlSchema.default(''),
+    downloadLinksJson: z.array(appDownloadLinkSchema).default([]),
+    featuredInHero: z.boolean().default(true),
+    sortOrder: z.number().int().default(0),
+  })
+  .superRefine((data, ctx) => {
+    if (!data.iconOnly && !data.name.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['name'],
+        message: 'App name is required unless icon-only mode is enabled',
+      });
+    }
+  });
 
 app.get('/api/admin/apps', requireAuth, requireAdmin, async (_req, res) => {
   await ensureSeeded();
@@ -597,7 +756,11 @@ app.post('/api/admin/apps', requireAuth, requireAdmin, async (req, res) => {
     }
     const [created] = await db
       .insert(apps)
-      .values({ ...parsed.data, iconUrl: parsed.data.iconUrl || null })
+      .values({
+        ...parsed.data,
+        iconUrl: parsed.data.iconUrl || null,
+        downloadLinksJson: parsed.data.downloadLinksJson,
+      })
       .returning();
     res.status(201).json(created);
   } catch (error) {
@@ -608,7 +771,11 @@ app.post('/api/admin/apps', requireAuth, requireAdmin, async (req, res) => {
 
 app.put('/api/admin/apps/:id', requireAuth, requireAdmin, async (req, res) => {
   try {
-    const id = Number(req.params['id']);
+    const id = parseIdParam(req.params['id']);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid app ID' });
+      return;
+    }
     const parsed = appItemSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid app data' });
@@ -616,9 +783,17 @@ app.put('/api/admin/apps/:id', requireAuth, requireAdmin, async (req, res) => {
     }
     const [updated] = await db
       .update(apps)
-      .set({ ...parsed.data, iconUrl: parsed.data.iconUrl || null })
+      .set({
+        ...parsed.data,
+        iconUrl: parsed.data.iconUrl || null,
+        downloadLinksJson: parsed.data.downloadLinksJson,
+      })
       .where(eq(apps.id, id))
       .returning();
+    if (!updated) {
+      res.status(404).json({ error: 'App not found' });
+      return;
+    }
     res.json(updated);
   } catch (error) {
     console.error('Update app failed:', error);
@@ -628,7 +803,11 @@ app.put('/api/admin/apps/:id', requireAuth, requireAdmin, async (req, res) => {
 
 app.delete('/api/admin/apps/:id', requireAuth, requireAdmin, async (req, res) => {
   try {
-    const id = Number(req.params['id']);
+    const id = parseIdParam(req.params['id']);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid app ID' });
+      return;
+    }
     await db.delete(apps).where(eq(apps.id, id));
     res.status(204).end();
   } catch (error) {
@@ -692,7 +871,11 @@ app.post('/api/admin/sections', requireAuth, requireAdmin, async (req, res) => {
 
 app.put('/api/admin/sections/:id', requireAuth, requireAdmin, async (req, res) => {
   try {
-    const id = Number(req.params['id']);
+    const id = parseIdParam(req.params['id']);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid section item ID' });
+      return;
+    }
     const parsed = sectionSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid section item' });
@@ -707,6 +890,10 @@ app.put('/api/admin/sections/:id', requireAuth, requireAdmin, async (req, res) =
       })
       .where(eq(sectionsItems.id, id))
       .returning();
+    if (!updated) {
+      res.status(404).json({ error: 'Section item not found' });
+      return;
+    }
     res.json(updated);
   } catch (error) {
     console.error('Update section failed:', error);
@@ -716,7 +903,11 @@ app.put('/api/admin/sections/:id', requireAuth, requireAdmin, async (req, res) =
 
 app.delete('/api/admin/sections/:id', requireAuth, requireAdmin, async (req, res) => {
   try {
-    const id = Number(req.params['id']);
+    const id = parseIdParam(req.params['id']);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid section item ID' });
+      return;
+    }
     await db.delete(sectionsItems).where(eq(sectionsItems.id, id));
     res.status(204).end();
   } catch {
@@ -777,7 +968,11 @@ app.post('/api/admin/pricing', requireAuth, requireAdmin, async (req, res) => {
 
 app.put('/api/admin/pricing/:id', requireAuth, requireAdmin, async (req, res) => {
   try {
-    const id = Number(req.params['id']);
+    const id = parseIdParam(req.params['id']);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid pricing plan ID' });
+      return;
+    }
     const parsed = pricingSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid plan data' });
@@ -788,6 +983,10 @@ app.put('/api/admin/pricing/:id', requireAuth, requireAdmin, async (req, res) =>
       .set(parsed.data)
       .where(eq(pricingPlans.id, id))
       .returning();
+    if (!updated) {
+      res.status(404).json({ error: 'Pricing plan not found' });
+      return;
+    }
     res.json(updated);
   } catch {
     res.status(500).json({ error: 'Failed to update plan' });
@@ -796,7 +995,11 @@ app.put('/api/admin/pricing/:id', requireAuth, requireAdmin, async (req, res) =>
 
 app.delete('/api/admin/pricing/:id', requireAuth, requireAdmin, async (req, res) => {
   try {
-    const id = Number(req.params['id']);
+    const id = parseIdParam(req.params['id']);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid pricing plan ID' });
+      return;
+    }
     await db.delete(pricingPlans).where(eq(pricingPlans.id, id));
     res.status(204).end();
   } catch {
@@ -804,8 +1007,116 @@ app.delete('/api/admin/pricing/:id', requireAuth, requireAdmin, async (req, res)
   }
 });
 
-// ---------- BLOG MANAGER (ADMIN & EDITOR) ----------
+// ---------- CUSTOM PAGES MANAGER ----------
+const RESERVED_SLUGS = new Set(['blog', 'admin', 'api', 'uploads', 'sitemap.xml', 'robots.txt']);
+
+const customPageSchema = z.object({
+  title: z.string().trim().min(2).max(120),
+  slug: z
+    .string()
+    .trim()
+    .min(2)
+    .max(100)
+    .regex(/^[a-z0-9-]+$/, 'Slug may only contain lowercase letters, numbers, and hyphens')
+    .refine((s) => !RESERVED_SLUGS.has(s), { message: 'This slug is reserved' }),
+  subtitle: z.string().trim().min(2).max(300),
+  body: z.string().trim().max(20000).default(''),
+  coverImage: safeUrlSchema.nullable().optional(),
+  showInNav: z.boolean().default(true),
+  status: z.enum(['draft', 'published']).default('published'),
+  seoTitle: z.string().trim().min(2).max(120),
+  seoDescription: z.string().trim().min(2).max(260),
+  sortOrder: z.number().int().default(0),
+});
+
+app.get('/api/admin/pages', requireAuth, async (req: AuthRequest, res) => {
+  await ensureSeeded();
+  if (req.authUser?.role !== 'admin') {
+    const rows = await db
+      .select({
+        id: customPages.id,
+        title: customPages.title,
+        slug: customPages.slug,
+        status: customPages.status,
+      })
+      .from(customPages)
+      .orderBy(asc(customPages.sortOrder), asc(customPages.id));
+    res.json(rows);
+    return;
+  }
+  const rows = await db
+    .select()
+    .from(customPages)
+    .orderBy(asc(customPages.sortOrder), asc(customPages.id));
+  res.json(rows);
+});
+
+app.post('/api/admin/pages', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const parsed = customPageSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid page data' });
+      return;
+    }
+    const [created] = await db
+      .insert(customPages)
+      .values({ ...parsed.data, coverImage: parsed.data.coverImage || null })
+      .returning();
+    res.status(201).json(created);
+  } catch (error) {
+    console.error('Create custom page failed:', error);
+    res.status(500).json({ error: 'Failed to create page (ensure slug is unique)' });
+  }
+});
+
+app.put('/api/admin/pages/:id', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const id = parseIdParam(req.params['id']);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid page ID' });
+      return;
+    }
+    const parsed = customPageSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid page data' });
+      return;
+    }
+    const [updated] = await db
+      .update(customPages)
+      .set({
+        ...parsed.data,
+        coverImage: parsed.data.coverImage || null,
+        updatedAt: new Date(),
+      })
+      .where(eq(customPages.id, id))
+      .returning();
+    if (!updated) {
+      res.status(404).json({ error: 'Page not found' });
+      return;
+    }
+    res.json(updated);
+  } catch {
+    res.status(500).json({ error: 'Failed to update page (ensure slug is unique)' });
+  }
+});
+
+app.delete('/api/admin/pages/:id', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const id = parseIdParam(req.params['id']);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid page ID' });
+      return;
+    }
+    await db.delete(customPages).where(eq(customPages.id, id));
+    res.status(204).end();
+  } catch {
+    res.status(500).json({ error: 'Failed to delete page' });
+  }
+});
+
+// ---------- BLOG / POSTS MANAGER (ADMIN & EDITOR) ----------
 const blogSchema = z.object({
+  pageId: z.number().int().nullable().optional(),
   title: z.string().trim().min(2).max(180),
   slug: z
     .string()
@@ -825,8 +1136,27 @@ const blogSchema = z.object({
   publishedAt: z.string().optional(),
 });
 
-app.get('/api/admin/blog', requireAuth, async (_req, res) => {
+app.get('/api/admin/blog', requireAuth, async (req, res) => {
   await ensureSeeded();
+  const pageIdParam = req.query['pageId'];
+  if (pageIdParam === 'main') {
+    const rows = await db
+      .select()
+      .from(blogPosts)
+      .where(isNull(blogPosts.pageId))
+      .orderBy(desc(blogPosts.updatedAt));
+    res.json(rows);
+    return;
+  }
+  if (typeof pageIdParam === 'string' && /^\d+$/.test(pageIdParam)) {
+    const rows = await db
+      .select()
+      .from(blogPosts)
+      .where(eq(blogPosts.pageId, Number(pageIdParam)))
+      .orderBy(desc(blogPosts.updatedAt));
+    res.json(rows);
+    return;
+  }
   const rows = await db.select().from(blogPosts).orderBy(desc(blogPosts.updatedAt));
   res.json(rows);
 });
@@ -838,11 +1168,23 @@ app.post('/api/admin/blog', requireAuth, async (req, res) => {
       res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid post data' });
       return;
     }
+    if (parsed.data.pageId !== undefined && parsed.data.pageId !== null) {
+      const [pageExists] = await db
+        .select({ id: customPages.id })
+        .from(customPages)
+        .where(eq(customPages.id, parsed.data.pageId))
+        .limit(1);
+      if (!pageExists) {
+        res.status(400).json({ error: 'Selected parent page does not exist' });
+        return;
+      }
+    }
     const pubDate = parsed.data.publishedAt ? new Date(parsed.data.publishedAt) : new Date();
     const [created] = await db
       .insert(blogPosts)
       .values({
         ...parsed.data,
+        pageId: parsed.data.pageId ?? null,
         authorAvatar: parsed.data.authorAvatar || null,
         publishedAt: Number.isNaN(pubDate.getTime()) ? new Date() : pubDate,
       })
@@ -856,33 +1198,57 @@ app.post('/api/admin/blog', requireAuth, async (req, res) => {
 
 app.put('/api/admin/blog/:id', requireAuth, async (req, res) => {
   try {
-    const id = Number(req.params['id']);
+    const id = parseIdParam(req.params['id']);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid post ID' });
+      return;
+    }
     const parsed = blogSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid post data' });
       return;
+    }
+    if (parsed.data.pageId !== undefined && parsed.data.pageId !== null) {
+      const [pageExists] = await db
+        .select({ id: customPages.id })
+        .from(customPages)
+        .where(eq(customPages.id, parsed.data.pageId))
+        .limit(1);
+      if (!pageExists) {
+        res.status(400).json({ error: 'Selected parent page does not exist' });
+        return;
+      }
     }
     const pubDate = parsed.data.publishedAt ? new Date(parsed.data.publishedAt) : new Date();
     const [updated] = await db
       .update(blogPosts)
       .set({
         ...parsed.data,
+        pageId: parsed.data.pageId ?? null,
         authorAvatar: parsed.data.authorAvatar || null,
         publishedAt: Number.isNaN(pubDate.getTime()) ? new Date() : pubDate,
         updatedAt: new Date(),
       })
       .where(eq(blogPosts.id, id))
       .returning();
+    if (!updated) {
+      res.status(404).json({ error: 'Post not found' });
+      return;
+    }
     res.json(updated);
   } catch (error) {
     console.error('Update blog post failed:', error);
-    res.status(500).json({ error: 'Failed to update post' });
+    res.status(500).json({ error: 'Failed to update post (ensure slug is unique)' });
   }
 });
 
 app.delete('/api/admin/blog/:id', requireAuth, async (req, res) => {
   try {
-    const id = Number(req.params['id']);
+    const id = parseIdParam(req.params['id']);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid post ID' });
+      return;
+    }
     await db.delete(blogPosts).where(eq(blogPosts.id, id));
     res.status(204).end();
   } catch {
@@ -902,13 +1268,21 @@ app.get('/api/admin/messages', requireAuth, requireAdmin, async (_req, res) => {
 
 app.patch('/api/admin/messages/:id', requireAuth, requireAdmin, async (req, res) => {
   try {
-    const id = Number(req.params['id']);
+    const id = parseIdParam(req.params['id']);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid message ID' });
+      return;
+    }
     const isRead = Boolean(req.body?.isRead);
     const [updated] = await db
       .update(contactMessages)
       .set({ isRead })
       .where(eq(contactMessages.id, id))
       .returning();
+    if (!updated) {
+      res.status(404).json({ error: 'Message not found' });
+      return;
+    }
     res.json(updated);
   } catch {
     res.status(500).json({ error: 'Failed to update message status' });
@@ -917,7 +1291,11 @@ app.patch('/api/admin/messages/:id', requireAuth, requireAdmin, async (req, res)
 
 app.delete('/api/admin/messages/:id', requireAuth, requireAdmin, async (req, res) => {
   try {
-    const id = Number(req.params['id']);
+    const id = parseIdParam(req.params['id']);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid message ID' });
+      return;
+    }
     await db.delete(contactMessages).where(eq(contactMessages.id, id));
     res.status(204).end();
   } catch {
@@ -993,8 +1371,12 @@ app.post('/api/admin/media', requireAuth, async (req, res) => {
 
     const base64Clean = parsed.data.dataBase64.replace(/^data:[^;]+;base64,/, '');
     const buffer = Buffer.from(base64Clean, 'base64');
-    if (buffer.byteLength > 5 * 1024 * 1024) {
-      res.status(400).json({ error: 'File exceeds 5MB maximum limit' });
+    if (buffer.byteLength === 0 || buffer.byteLength > 5 * 1024 * 1024) {
+      res.status(400).json({ error: 'File must be between 1 byte and 5MB' });
+      return;
+    }
+    if (!isValidImageMagic(parsed.data.mimeType, buffer)) {
+      res.status(400).json({ error: 'File contents do not match declared image type.' });
       return;
     }
 
@@ -1028,7 +1410,11 @@ app.post('/api/admin/media', requireAuth, async (req, res) => {
 
 app.delete('/api/admin/media/:id', requireAuth, requireAdmin, async (req, res) => {
   try {
-    const id = Number(req.params['id']);
+    const id = parseIdParam(req.params['id']);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid media ID' });
+      return;
+    }
     const [item] = await db.select().from(mediaItems).where(eq(mediaItems.id, id)).limit(1);
     if (item && item.url.startsWith('/uploads/')) {
       const diskName = path.basename(item.url);
@@ -1105,7 +1491,11 @@ app.post('/api/admin/users', requireAuth, requireAdmin, async (req, res) => {
 
 app.put('/api/admin/users/:id', requireAuth, requireAdmin, async (req, res) => {
   try {
-    const id = Number(req.params['id']);
+    const id = parseIdParam(req.params['id']);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid user ID' });
+      return;
+    }
     const parsed = createUserSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid user data' });
@@ -1135,6 +1525,10 @@ app.put('/api/admin/users/:id', requireAuth, requireAdmin, async (req, res) => {
         createdAt: users.createdAt,
       });
 
+    if (!updated) {
+      res.status(404).json({ error: 'User not found' });
+      return;
+    }
     res.json(updated);
   } catch {
     res.status(500).json({ error: 'Failed to update user' });
@@ -1143,7 +1537,11 @@ app.put('/api/admin/users/:id', requireAuth, requireAdmin, async (req, res) => {
 
 app.delete('/api/admin/users/:id', requireAuth, requireAdmin, async (req: AuthRequest, res) => {
   try {
-    const id = Number(req.params['id']);
+    const id = parseIdParam(req.params['id']);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid user ID' });
+      return;
+    }
     if (req.authUser?.id === id) {
       res.status(400).json({ error: 'You cannot delete your own active account.' });
       return;
@@ -1153,6 +1551,10 @@ app.delete('/api/admin/users/:id', requireAuth, requireAdmin, async (req: AuthRe
   } catch {
     res.status(500).json({ error: 'Failed to delete user' });
   }
+});
+
+app.all('/api/*', (_req, res) => {
+  res.status(404).json({ error: 'API endpoint not found' });
 });
 
 // ---------- VITE DEV OR STATIC PRODUCTION ----------

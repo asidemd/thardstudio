@@ -3,7 +3,12 @@ import {
   Bell,
   Calendar,
   Compass,
+  Download,
+  ExternalLink,
   Flame,
+  Github,
+  Globe,
+  Laptop,
   Layers,
   Lightbulb,
   Moon,
@@ -116,4 +121,34 @@ export function PlayStoreIcon({ className = 'w-4 h-4' }: { className?: string })
       <path d="M3.609 1.814L13.792 12 3.61 22.186a1.75 1.75 0 0 1-.61-1.335V3.149c0-.517.224-.995.609-1.335zm11.24 11.24l2.755 2.755-11.01 6.322 8.255-9.077zm3.896-1.984l2.224 1.278c.64.368.64 1.286 0 1.654l-2.224 1.278-2.99-2.99 2.99-1.22zM6.594 1.869l11.01 6.322-2.755 2.755L6.594 1.869z" />
     </svg>
   );
+}
+
+export function DownloadButtonIcon({
+  name,
+  className = 'w-3.5 h-3.5',
+}: {
+  name?: string | null;
+  className?: string;
+}) {
+  switch ((name || '').toLowerCase()) {
+    case 'apple':
+      return <AppleIcon className={className} />;
+    case 'playstore':
+      return <PlayStoreIcon className={className} />;
+    case 'globe':
+    case 'web':
+      return <Globe className={className} />;
+    case 'laptop':
+    case 'desktop':
+      return <Laptop className={className} />;
+    case 'smartphone':
+      return <Smartphone className={className} />;
+    case 'github':
+      return <Github className={className} />;
+    case 'external':
+      return <ExternalLink className={className} />;
+    case 'download':
+    default:
+      return <Download className={className} />;
+  }
 }
